@@ -1,9 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Geist } from "next/font/google";
+import { Space_Grotesk, Press_Start_2P } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 
-const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+const spaceGrotesk = Space_Grotesk({
+  variable: "--font-space-grotesk",
+  subsets: ["latin"],
+  weight: ["400", "500", "700"],
+  display: "swap",
+});
+const pixel = Press_Start_2P({
+  variable: "--font-pixel",
+  subsets: ["latin"],
+  weight: "400",
+  display: "swap",
+});
 
 const SITE_URL = "https://unlimitedgames.vercel.app";
 
@@ -50,7 +61,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#a855f7",
+  themeColor: "#0b0820",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -58,8 +69,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={geist.variable}>
-      <body className="min-h-screen bg-[#07070d] text-slate-200 antialiased">
+    <html lang="en" className={`${spaceGrotesk.variable} ${pixel.variable}`}>
+      <body className="min-h-screen antialiased">
         {children}
         {/* Register the service worker for offline / PWA install support */}
         <Script id="register-sw" strategy="afterInteractive">

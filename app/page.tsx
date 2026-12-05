@@ -8,11 +8,13 @@ import {
   NEW_IDS,
   CATEGORIES,
   getGameUrl,
-  type Game,
   type GameTag,
 } from "@/lib/games";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { GameCard } from "@/components/ui/game-card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-// Window global exposed by /public/hot.js
 declare global {
   interface Window {
     UGHot?: {
@@ -24,72 +26,31 @@ declare global {
 
 type CategoryId = (typeof CATEGORIES)[number]["id"];
 
-/** The one game that gets the big hero slot above the fold. */
 const HERO_ID = "arcade-brawl";
 
-function GameCard({ game, hot }: { game: Game; hot: boolean }) {
-  const handleClick = () => {
-    if (typeof window !== "undefined" && window.UGHot) {
-      window.UGHot.trackClick(game.id);
-    }
-  };
+function Section({
+  eyebrow,
+  title,
+  count,
+  children,
+}: {
+  eyebrow: string;
+  title: string;
+  count?: number;
+  children: React.ReactNode;
+}) {
   return (
-    <a
-      href={getGameUrl(game.id)}
-      onClick={handleClick}
-      className="group relative rounded-xl overflow-hidden border border-white/5 hover:border-purple-400/60 transition-all duration-200 hover:-translate-y-1 hover:shadow-xl hover:shadow-purple-900/40 aspect-square flex flex-col items-center justify-center bg-slate-900"
-    >
-      {game.cover ? (
-        <>
-          <div
-            className="absolute inset-0 bg-cover bg-center transition-transform duration-500 group-hover:scale-105"
-            style={{ backgroundImage: `url(${game.cover})` }}
-          />
-          <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
-          <div className="relative z-10 mt-auto w-full px-2 pb-2 text-center">
-            <span className="text-white font-black text-xs sm:text-sm leading-tight drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
-              {game.title}
-            </span>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className={`absolute inset-0 bg-gradient-to-br ${game.color} opacity-90 group-hover:opacity-100`} />
-          <div className="relative z-10 flex flex-col items-center gap-1.5 p-3 text-center">
-            <span className="text-4xl sm:text-5xl">{game.emoji}</span>
-            <span className="text-white font-bold text-xs sm:text-sm leading-tight">{game.title}</span>
-          </div>
-        </>
-      )}
-      {hot && (
-        <div className="absolute top-1.5 right-1.5 z-20 flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-red-600/90 backdrop-blur-sm border border-red-300/50 shadow-lg hot-badge">
-          <span className="text-[10px] leading-none">🔥</span>
-          <span className="text-[9px] font-black text-white tracking-wider uppercase">Hot</span>
-        </div>
-      )}
-      {NEW_IDS.has(game.id) && !hot && (
-        <div className="absolute top-1.5 right-1.5 z-20 px-1.5 py-0.5 rounded-full bg-emerald-500/90 border border-emerald-200/50 shadow">
-          <span className="text-[9px] font-black text-white tracking-wider uppercase">New</span>
-        </div>
-      )}
-    </a>
-  );
-}
-
-function GameRow({ title, emoji, games, hotIds }: { title: string; emoji: string; games: Game[]; hotIds: Set<string> }) {
-  if (games.length === 0) return null;
-  return (
-    <section className="mb-10">
-      <h2 className="flex items-center gap-2 text-lg sm:text-xl font-black text-white mb-4">
-        <span>{emoji}</span>
-        <span>{title}</span>
-        <span className="text-xs font-normal text-slate-500">· {games.length}</span>
-      </h2>
-      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
-        {games.map((g) => (
-          <GameCard key={g.id} game={g} hot={hotIds.has(g.id)} />
-        ))}
+    <section className="mb-14">
+      <div className="flex items-baseline gap-4 mb-5">
+        <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
+          {title}
+        </h2>
+        <span className="text-[color:var(--neon-cyan)] font-mono text-xs tracking-widest">
+          {eyebrow}
+          {count !== undefined && ` · ${count.toString().padStart(2, "0")}`}
+        </span>
       </div>
+      {children}
     </section>
   );
 }
@@ -114,10 +75,7 @@ export default function HomePage() {
   }, []);
 
   const hero = GAMES.find((g) => g.id === HERO_ID) ?? GAMES[0];
-  const hotGames = useMemo(
-    () => GAMES.filter((g) => hotIds.has(g.id)),
-    [hotIds],
-  );
+  const hotGames = useMemo(() => GAMES.filter((g) => hotIds.has(g.id)), [hotIds]);
   const newGames = useMemo(() => GAMES.filter((g) => NEW_IDS.has(g.id)), []);
   const classics = useMemo(() => GAMES.filter((g) => CLASSIC_IDS.has(g.id)), []);
 
@@ -127,159 +85,266 @@ export default function HomePage() {
     return GAMES.filter((g) => g.tags?.includes(cat as GameTag));
   }, [cat]);
 
-  const handleHeroClick = () => {
+  const handleClick = (id: string) => {
     if (typeof window !== "undefined" && window.UGHot) {
-      window.UGHot.trackClick(hero.id);
+      window.UGHot.trackClick(id);
     }
   };
 
   return (
-    <div className="min-h-screen">
+    <div className="relative min-h-screen">
       <Script src="/hot.js" strategy="afterInteractive" />
 
-      {/* Sticky header */}
-      <header className="sticky top-0 z-50 backdrop-blur-xl bg-[#07070d]/80 border-b border-white/5">
-        <div className="max-w-7xl mx-auto px-4 h-14 flex items-center gap-4">
-          <a href="/" className="flex items-center gap-2 shrink-0">
-            <span className="text-2xl">🎮</span>
-            <span className="font-black text-white text-lg">
-              Geek <span className="text-purple-400">Games</span>
+      {/* --- Top bar: brand + live stats --------------------------------- */}
+      <header className="sticky top-0 z-50 backdrop-blur-xl bg-[color:var(--bg)]/85 border-b border-[color:var(--border)]">
+        <div className="max-w-7xl mx-auto px-4 h-14 flex items-center gap-6">
+          <a href="/" className="flex items-center gap-2.5 shrink-0 group">
+            <span className="inline-flex items-center justify-center w-8 h-8 rounded-md bg-[color:var(--neon-magenta)] text-black font-black text-sm transition-transform group-hover:-rotate-6">
+              GG
+            </span>
+            <span
+              className="font-brand text-[10px] text-white tracking-widest hidden sm:inline"
+              style={{ textShadow: "0 0 10px rgba(255,46,136,0.6)" }}
+            >
+              GEEK GAMES
             </span>
           </a>
-          <nav className="hidden md:flex items-center gap-1 ml-6 flex-1 overflow-x-auto">
-            {CATEGORIES.slice(0, 7).map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setCat(c.id)}
-                className={
-                  "px-3 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition-colors " +
-                  (cat === c.id
-                    ? "bg-purple-500 text-white"
-                    : "text-slate-400 hover:text-white hover:bg-white/5")
-                }
-              >
-                <span className="mr-1">{c.emoji}</span>{c.label}
-              </button>
-            ))}
-          </nav>
-          <div className="ml-auto text-xs text-slate-500 hidden sm:block">
-            {GAMES.length} free games · no sign-up
+
+          {/* Right rail — live ticker */}
+          <div className="ml-auto flex items-center gap-4 text-xs font-mono text-[color:var(--text-muted)]">
+            <span className="hidden md:inline-flex items-center gap-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--neon-cyan)] animate-pulse" />
+              {GAMES.length} cabinets online
+            </span>
+            <a
+              href="/privacy"
+              className="hidden sm:inline hover:text-[color:var(--neon-cyan)]"
+            >
+              privacy
+            </a>
           </div>
         </div>
       </header>
 
-      {/* Hero */}
-      <section className="relative overflow-hidden border-b border-white/5">
-        <div
-          className="absolute inset-0 opacity-30 blur-2xl scale-110"
-          style={hero.cover ? { backgroundImage: `url(${hero.cover})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
-        />
-        <div className={`absolute inset-0 bg-gradient-to-r ${hero.color} opacity-30`} />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#07070d]/40 via-[#07070d]/60 to-[#07070d]" />
-        <div className="relative max-w-7xl mx-auto px-4 py-12 sm:py-16 grid grid-cols-1 md:grid-cols-5 gap-8 items-center">
-          <div className="md:col-span-3 order-2 md:order-1">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-600/20 border border-red-400/40 text-red-200 text-xs font-bold mb-4 uppercase tracking-wider">
-              <span>🔥</span> Featured
+      {/* --- Hero: a CRT cabinet showing the featured game ---------------- */}
+      <section className="relative overflow-hidden border-b border-[color:var(--border)]">
+        {/* Diagonal magenta glow */}
+        <div className="absolute -top-32 -left-32 w-[640px] h-[640px] rounded-full bg-[color:var(--neon-magenta)] opacity-[0.12] blur-[120px]" />
+        <div className="absolute -bottom-40 -right-32 w-[560px] h-[560px] rounded-full bg-[color:var(--neon-cyan)] opacity-[0.10] blur-[120px]" />
+
+        <div className="relative max-w-7xl mx-auto px-4 py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          {/* Left: headline block */}
+          <div className="lg:col-span-6 relative z-10">
+            <div className="flex items-center gap-3 mb-6">
+              <span className="w-10 h-[2px] bg-[color:var(--neon-magenta)]" />
+              <span className="font-mono text-xs text-[color:var(--neon-cyan)] tracking-widest">
+                NOW PLAYING / 001
+              </span>
             </div>
-            <h1 className="text-4xl sm:text-5xl md:text-6xl font-black text-white tracking-tight mb-3">
-              {hero.title}
+
+            <h1
+              className="font-display font-bold text-white tracking-[-0.03em] leading-[0.92] mb-6"
+              style={{ fontSize: "clamp(3rem, 7.5vw, 6rem)" }}
+            >
+              {hero.title.split(" ").map((w, i) => (
+                <span key={i} className="block">
+                  {w}
+                </span>
+              ))}
             </h1>
-            <p className="text-slate-300 text-base sm:text-lg mb-6 max-w-xl leading-relaxed">
-              {hero.longDescription ?? hero.description}
+
+            <p className="text-[color:var(--text-muted)] text-lg leading-relaxed max-w-md mb-8">
+              {hero.description}
             </p>
-            <div className="flex items-center gap-3">
-              <a
-                href={getGameUrl(hero.id)}
-                onClick={handleHeroClick}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-slate-900 font-black text-base hover:bg-purple-200 transition-colors shadow-lg shadow-purple-900/50"
+
+            <div className="flex flex-wrap items-center gap-4">
+              <Button
+                asChild
+                variant="primary"
+                size="xl"
+                className="font-display font-bold tracking-wide"
               >
-                ▶ Play Now
-              </a>
-              <span className="text-xs text-slate-400">Free · No download · Instant</span>
+                <a href={getGameUrl(hero.id)} onClick={() => handleClick(hero.id)}>
+                  Play {hero.title}
+                </a>
+              </Button>
+              <div className="flex items-center gap-2 text-xs font-mono text-[color:var(--text-muted)]">
+                <span className="w-1 h-1 bg-[color:var(--neon-cyan)]" />
+                free
+                <span className="w-1 h-1 bg-[color:var(--neon-cyan)]" />
+                no sign-up
+                <span className="w-1 h-1 bg-[color:var(--neon-cyan)]" />
+                instant
+              </div>
             </div>
           </div>
-          <div className="md:col-span-2 order-1 md:order-2">
-            <a
-              href={getGameUrl(hero.id)}
-              onClick={handleHeroClick}
-              className="block aspect-video rounded-2xl overflow-hidden border border-white/10 shadow-2xl shadow-black/60 hover:scale-[1.02] transition-transform"
-            >
-              {hero.cover ? (
-                <div
-                  className="w-full h-full bg-cover bg-center"
-                  style={{ backgroundImage: `url(${hero.cover})` }}
-                />
-              ) : (
-                <div className={`w-full h-full bg-gradient-to-br ${hero.color} flex items-center justify-center text-7xl`}>
-                  {hero.emoji}
+
+          {/* Right: CRT monitor */}
+          <div className="lg:col-span-6 relative">
+            <div className="relative aspect-[5/4] max-w-[560px] mx-auto">
+              {/* Monitor bezel */}
+              <div className="absolute inset-0 rounded-[28px] bg-gradient-to-b from-[#1a1340] to-[#07040f] shadow-[0_30px_80px_-20px_rgba(255,46,136,0.45)] p-3">
+                {/* Inner screen */}
+                <div className="relative w-full h-full rounded-[18px] overflow-hidden border border-white/10 bg-black">
+                  {hero.cover ? (
+                    <div
+                      className="absolute inset-0 bg-cover bg-center"
+                      style={{ backgroundImage: `url(${hero.cover})` }}
+                    />
+                  ) : (
+                    <div className={`absolute inset-0 bg-gradient-to-br ${hero.color} flex items-center justify-center`}>
+                      <span className="text-[14rem] leading-none drop-shadow-[0_0_30px_rgba(0,0,0,0.5)]">
+                        {hero.emoji}
+                      </span>
+                    </div>
+                  )}
+                  {/* Faint scanline texture */}
+                  <div
+                    className="absolute inset-0 pointer-events-none"
+                    style={{
+                      backgroundImage:
+                        "repeating-linear-gradient(0deg, rgba(0,0,0,0.18) 0 2px, transparent 2px 4px)",
+                    }}
+                  />
+                  {/* One-shot animated scanline */}
+                  <div className="scanline" />
+                  {/* HUD readout */}
+                  <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between font-mono text-[10px] text-[color:var(--neon-cyan)]/90">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--neon-cyan)] animate-pulse" />
+                      READY
+                    </span>
+                    <span>CAB #{String(GAMES.indexOf(hero) + 1).padStart(3, "0")}</span>
+                  </div>
                 </div>
-              )}
-            </a>
+              </div>
+              {/* Monitor base */}
+              <div className="absolute left-1/2 -translate-x-1/2 -bottom-6 w-2/3 h-6 rounded-b-[24px] bg-gradient-to-b from-[#1a1340] to-[#07040f]" />
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Category chips (mobile + wider list) */}
-      <div className="sticky top-14 z-40 backdrop-blur-xl bg-[#07070d]/85 border-b border-white/5">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center gap-2 overflow-x-auto scrollbar-hide">
-          {CATEGORIES.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => setCat(c.id)}
-              className={
-                "px-3 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition-colors shrink-0 " +
-                (cat === c.id
-                  ? "bg-purple-500 text-white"
-                  : "bg-white/5 text-slate-300 hover:bg-white/10")
-              }
-            >
-              <span className="mr-1">{c.emoji}</span>{c.label}
-            </button>
-          ))}
+      {/* --- Sticky category filter --------------------------------------- */}
+      <div className="sticky top-14 z-40 backdrop-blur-xl bg-[color:var(--bg)]/90 border-b border-[color:var(--border)]">
+        <div className="max-w-7xl mx-auto px-4">
+          <Tabs value={cat} onValueChange={(v) => setCat(v as CategoryId)}>
+            <TabsList className="w-full">
+              {CATEGORIES.map((c) => (
+                <TabsTrigger key={c.id} value={c.id}>
+                  <span className="mr-1.5 text-base">{c.emoji}</span>
+                  {c.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
         </div>
       </div>
 
-      {/* Main content */}
-      <main className="max-w-7xl mx-auto px-4 py-8">
+      {/* --- Grid sections ----------------------------------------------- */}
+      <main className="relative max-w-7xl mx-auto px-4 py-10">
         {cat === "all" ? (
           <>
             {hotGames.length > 0 && (
-              <GameRow title="Hot This Week" emoji="🔥" games={hotGames} hotIds={hotIds} />
+              <Section eyebrow="playing this week" title="Hot right now" count={hotGames.length}>
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
+                  {hotGames.map((g) => (
+                    <GameCard
+                      key={g.id}
+                      game={g}
+                      hot
+                      onClick={() => handleClick(g.id)}
+                    />
+                  ))}
+                </div>
+              </Section>
             )}
-            {newGames.length > 0 && (
-              <GameRow title="New" emoji="✨" games={newGames} hotIds={hotIds} />
-            )}
-            <GameRow title="Classics" emoji="👑" games={classics} hotIds={hotIds} />
-            <GameRow title="All Games" emoji="🎮" games={GAMES} hotIds={hotIds} />
+
+            <Section eyebrow="fresh out the arcade" title="New arrivals" count={newGames.length}>
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
+                {newGames.map((g) => (
+                  <GameCard
+                    key={g.id}
+                    game={g}
+                    hot={hotIds.has(g.id)}
+                    onClick={() => handleClick(g.id)}
+                  />
+                ))}
+              </div>
+            </Section>
+
+            <Section eyebrow="wall of fame" title="All-time classics" count={classics.length}>
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
+                {classics.map((g) => (
+                  <GameCard
+                    key={g.id}
+                    game={g}
+                    hot={hotIds.has(g.id)}
+                    onClick={() => handleClick(g.id)}
+                  />
+                ))}
+              </div>
+            </Section>
+
+            <Section eyebrow="the full shelf" title="Every game" count={GAMES.length}>
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
+                {GAMES.map((g) => (
+                  <GameCard
+                    key={g.id}
+                    game={g}
+                    hot={hotIds.has(g.id)}
+                    onClick={() => handleClick(g.id)}
+                  />
+                ))}
+              </div>
+            </Section>
           </>
         ) : (
-          <GameRow
+          <Section
+            eyebrow={CATEGORIES.find((c) => c.id === cat)?.id ?? ""}
             title={CATEGORIES.find((c) => c.id === cat)?.label ?? "Games"}
-            emoji={CATEGORIES.find((c) => c.id === cat)?.emoji ?? "🎮"}
-            games={filtered}
-            hotIds={hotIds}
-          />
+            count={filtered.length}
+          >
+            {filtered.length > 0 ? (
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
+                {filtered.map((g) => (
+                  <GameCard
+                    key={g.id}
+                    game={g}
+                    hot={hotIds.has(g.id)}
+                    onClick={() => handleClick(g.id)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="text-[color:var(--text-muted)] font-mono text-sm">
+                Nothing here yet. More cabinets rolling in soon.
+              </p>
+            )}
+          </Section>
         )}
       </main>
 
-      <footer className="border-t border-white/5 mt-12">
-        <div className="max-w-7xl mx-auto px-4 py-8 text-center text-slate-500 text-xs">
-          🇳🇿 Geek Games · Made in New Zealand · {GAMES.length} free games ·{" "}
-          <a href="/privacy" className="hover:text-slate-300 underline underline-offset-2">Privacy</a>
+      {/* --- Footer ------------------------------------------------------- */}
+      <footer className="relative border-t border-[color:var(--border)] mt-6">
+        <div className="max-w-7xl mx-auto px-4 py-10 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center justify-center w-7 h-7 rounded bg-[color:var(--neon-magenta)] text-black font-black text-xs">
+              GG
+            </span>
+            <span className="font-mono text-xs text-[color:var(--text-muted)]">
+              geekgames · built in nz · {new Date().getFullYear()}
+            </span>
+          </div>
+          <div className="flex items-center gap-5 text-xs font-mono text-[color:var(--text-muted)]">
+            <a href="/privacy" className="hover:text-[color:var(--neon-cyan)]">privacy</a>
+            <span>{GAMES.length} games</span>
+            <Badge variant="live">open</Badge>
+          </div>
         </div>
       </footer>
 
-      <style jsx global>{`
-        .scrollbar-hide::-webkit-scrollbar { display: none; }
-        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
-        .hot-badge { animation: hot-pulse 1.4s ease-in-out infinite; }
-        @keyframes hot-pulse {
-          0%, 100% { transform: scale(1); box-shadow: 0 0 10px rgba(220,38,38,0.6); }
-          50% { transform: scale(1.08); box-shadow: 0 0 20px rgba(220,38,38,0.9); }
-        }
-      `}</style>
-
-      {/* Chrome extension popup — tell parent to swap back to menu when iframe hits `/` */}
+      {/* Chrome extension popup — tell parent to swap back to menu */}
       <script
         dangerouslySetInnerHTML={{
           __html: `

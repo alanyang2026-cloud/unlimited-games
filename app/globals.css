@@ -1,13 +1,103 @@
 @import "tailwindcss";
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
+/* --- Geek Games design tokens ---------------------------------------- */
+:root {
+  --bg: #0b0820;
+  --bg-elev: #13102e;
+  --surface: #171235;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 46, 136, 0.35);
 
-body {
-  background: #07070d;
-  color: #e2e8f0;
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  --text: #eef0f7;
+  --text-muted: #8b92a8;
+
+  --neon-magenta: #ff2e88;
+  --neon-cyan: #00e5ff;
+  --arcade-amber: #ffb400;
 }
 
-::-webkit-scrollbar { width: 4px; }
-::-webkit-scrollbar-track { background: #07070d; }
-::-webkit-scrollbar-thumb { background: #1e1e3a; border-radius: 2px; }
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-elev: var(--bg-elev);
+  --color-surface: var(--surface);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-magenta: var(--neon-magenta);
+  --color-cyan: var(--neon-cyan);
+  --color-amber: var(--arcade-amber);
+  --font-display: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-brand: var(--font-pixel), ui-monospace, monospace;
+}
+
+html, body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-space-grotesk), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Deliberate: a subtle static "phosphor grain" across the whole page, so
+ * the dark surface never reads as flat corporate-dashboard navy. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(
+    rgba(255, 46, 136, 0.045) 1px,
+    transparent 1px
+  );
+  background-size: 3px 3px;
+  z-index: 0;
+  opacity: 0.6;
+}
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: #2a1f52; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--neon-magenta); }
+
+::selection { background: var(--neon-magenta); color: #fff; }
+
+/* One-pass CRT scanline used only on the hero monitor. */
+@keyframes scan {
+  0%   { transform: translateY(-100%); opacity: 0; }
+  20%  { opacity: 0.9; }
+  100% { transform: translateY(400%); opacity: 0; }
+}
+.scanline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(0, 229, 255, 0.5),
+    transparent
+  );
+  mix-blend-mode: screen;
+  animation: scan 3.6s ease-out 0.4s 1 forwards;
+  pointer-events: none;
+}
+
+@keyframes hot-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 180, 0, 0.55); }
+  50%      { box-shadow: 0 0 0 8px rgba(255, 180, 0, 0);    }
+}
+.hot-pulse { animation: hot-pulse 1.6s ease-in-out infinite; }
+
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--neon-cyan);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scanline, .hot-pulse { animation: none !important; }
+}
