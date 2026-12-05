@@ -171,6 +171,23 @@
     opacity:.9;
   }
   .card:hover .bg{opacity:1}
+  /* Cover-image variant: the <div class="bg"> gets a background-image
+     via inline style (set from JS when a game defines cover: '…'). */
+  .card.cover .bg{
+    background-size:cover;
+    background-position:center;
+    opacity:1;
+  }
+  .card.cover .emoji{display:none}       /* cover art already has the subject */
+  /* Dark bottom gradient keeps the name legible over the image */
+  .card.cover .inner{
+    justify-content:flex-end;
+    background:linear-gradient(to top, rgba(0,0,0,.72) 0%, rgba(0,0,0,.35) 45%, transparent 70%);
+    padding:0 4px 8px;
+  }
+  .card.cover .name{
+    text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.6);
+  }
   .card .inner{
     position:relative;
     height:100%;
