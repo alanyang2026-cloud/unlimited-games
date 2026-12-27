@@ -7,6 +7,7 @@ import {
   getGameEmbedUrl,
   getGameUrl,
 } from "@/lib/games";
+import { GameEmbed } from "@/components/ui/game-embed";
 
 const SITE_URL = "https://unlimitedgames.vercel.app";
 
@@ -105,15 +106,7 @@ export default async function PlayPage(
         <p className="text-slate-400">{game.description}</p>
       </header>
 
-      <div className="w-full max-w-4xl rounded-2xl overflow-hidden border border-white/10 bg-black shadow-2xl shadow-black/50">
-        <iframe
-          src={embed}
-          title={`${game.title} — Geek Games`}
-          className="w-full aspect-[4/3] sm:aspect-video block"
-          allow="autoplay; gamepad; fullscreen"
-          loading="eager"
-        />
-      </div>
+      <GameEmbed src={embed} title={`${game.title} — Geek Games`} />
 
       <section className="w-full max-w-4xl mt-10 grid grid-cols-1 md:grid-cols-3 gap-6">
         <article className="md:col-span-2">
