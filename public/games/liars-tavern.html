@@ -1611,10 +1611,37 @@ function updateUI(){
   const btnLiar = document.getElementById('btn-liar');
   btnLiar.disabled = G.turn !== MP.mySlot || !G.lastPlay
                   || G.lastPlay.playerIdx === MP.mySlot || G.phase !== 'play';
+  updateCardFans();
+  updatePlayerOwnHand();
+}
+
+// Show the right number of card backs in each NPC's 3D hand to match
+// their actual G.players[i].hand.length — just toggles visibility on
+// the pre-built MAX_CARDS_IN_FAN rectangles.
+function updateCardFans(){
+  if(!G || !G.players || !slotMeshes) return;
+  for(let i=0; i<G.players.length; i++){
+    const slot = slotMeshes[i];
+    if(!slot || !slot.group || !slot.group.userData || !slot.group.userData.cardMeshes) continue;
+    const p = G.players[i];
+    const count = (p && p.alive && p.hand) ? Math.min(p.hand.length, MAX_CARDS_IN_FAN) : 0;
+    layoutCardFan(slot.group.userData.cardMeshes, count);
+    slot.group.userData.fanGroup.visible = (count > 0);
+  }
+}
+
+// Mirror of updateCardFans for the local player's own on-screen hand.
+function updatePlayerOwnHand(){
+  if(!playerOwnHand || !G || !G.players) return;
+  const p = G.players[MP.mySlot];
+  const count = (p && p.alive && p.hand) ? Math.min(p.hand.length, MAX_CARDS_IN_FAN) : 0;
+  layoutCardFan(playerOwnHand.userData.cardMeshes, count);
+  playerOwnHand.userData.fanGroup.visible = (count > 0);
 }
 
 // ── 3D Scene ─────────────────────────────────────────────────
 let scene, camera, renderer, candleLights = [];
+let playerOwnHand = null;
 // 4-slot mesh table — slotMeshes[i] is the character sitting at seat i
 // (0=south, 1=west, 2=north, 3=east).  The one at MP.mySlot is hidden
 // because that's where the camera is.
@@ -1972,6 +1999,189 @@ function tickShoots(){
 }
 
 // ─ Bear NPC: round brown bear in a green shirt — slot-0 default ─
+// ── Shared: attach arms, hands, and a fan of card backs ───────
+// Every NPC gets a pair of arms resting on the table and a fan of up to
+// MAX_CARDS_IN_FAN card backs held between the hands. Card count is
+// synced to G.players[i].hand.length via updateCardFans() each tick.
+const MAX_CARDS_IN_FAN = 7;
+function attachHandsAndCards(group, opts){
+  const { shirtColor, cuffColor, skinColor } = opts;
+  const shirtMat = new THREE.MeshStandardMaterial({color: shirtColor, roughness: 0.85});
+  const cuffMat  = new THREE.MeshStandardMaterial({color: cuffColor,  roughness: 0.7});
+  const skinMat  = new THREE.MeshStandardMaterial({color: skinColor,  roughness: 0.6});
+
+  // Build one arm — shoulder → bent elbow → hand resting at the table
+  // edge. The hand holds the card fan just above the table top.
+  const makeArm = (side) => {
+    const arm = new THREE.Group();
+
+    const upper = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09, 0.08, 0.32, 10),
+      shirtMat
+    );
+    upper.position.set(side * 0.28, 1.28, 0.12);
+    upper.rotation.x = 0.55;
+    upper.rotation.z = -side * 0.20;
+    arm.add(upper);
+
+    const cuff = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.074, 0.074, 0.04, 10),
+      cuffMat
+    );
+    cuff.position.set(side * 0.22, 1.12, 0.30);
+    cuff.rotation.x = Math.PI/2 - 0.3;
+    cuff.rotation.z = -side * 0.1;
+    arm.add(cuff);
+
+    const fore = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.055, 0.28, 10),
+      skinMat
+    );
+    fore.position.set(side * 0.13, 1.20, 0.52);
+    fore.rotation.x = Math.PI/2 - 0.25;
+    fore.rotation.z = -side * 0.32;
+    arm.add(fore);
+
+    const hand = new THREE.Mesh(
+      new THREE.SphereGeometry(0.058, 10, 8),
+      skinMat
+    );
+    hand.position.set(side * 0.07, 1.24, 0.66);
+    hand.scale.set(1.0, 0.75, 1.1);
+    arm.add(hand);
+
+    return arm;
+  };
+  group.add(makeArm(-1));
+  group.add(makeArm(1));
+
+  // Card-fan held between the hands — the fan sits clear of the torso
+  // (chest ends at z≈0.5 locally) and above the table edge, so it
+  // reads as "cards held in hand" rather than clipping through fabric.
+  const fanGroup = new THREE.Group();
+  fanGroup.position.set(0, 1.30, 0.70);
+  // Tilt the fan up so the backs face the camera's downward gaze
+  fanGroup.rotation.x = -0.75;
+
+  const CARD_W = 0.09, CARD_H = 0.13, CARD_T = 0.003;
+  // 6-face materials: back (–Z), front (+Z) use red card-back; sides get edge
+  const backMat = new THREE.MeshStandardMaterial({color: 0x7f1d1d, roughness: 0.65});
+  const edgeMat = new THREE.MeshStandardMaterial({color: 0xfef3c7, roughness: 0.4});
+  const cardMaterials = [edgeMat, edgeMat, edgeMat, edgeMat, backMat, backMat];
+
+  const cardMeshes = [];
+  for(let i=0; i<MAX_CARDS_IN_FAN; i++){
+    const card = new THREE.Mesh(
+      new THREE.BoxGeometry(CARD_W, CARD_H, CARD_T),
+      cardMaterials
+    );
+    fanGroup.add(card);
+    cardMeshes.push(card);
+  }
+  // Initial 5-card layout — updateCardFans() resets this on each tick
+  // based on the real hand size, so the fan always reads centred and
+  // evenly spread rather than biased to one side.
+  layoutCardFan(cardMeshes, 5);
+  group.add(fanGroup);
+
+  group.userData.cardMeshes = cardMeshes;
+  group.userData.fanGroup = fanGroup;
+}
+
+// Position the first `count` cards in an evenly spread fan around the
+// local Y axis of their parent group. Hides the rest.
+function layoutCardFan(cardMeshes, count){
+  const n = Math.min(count, cardMeshes.length);
+  const spread = 0.18;  // radians per step
+  const base = -(n-1)/2 * spread;
+  for(let j=0; j<cardMeshes.length; j++){
+    const card = cardMeshes[j];
+    if(j >= n){ card.visible = false; continue; }
+    card.visible = true;
+    const angle = base + j * spread;
+    card.rotation.z = angle;
+    card.position.x = Math.sin(angle) * 0.22;
+    card.position.y = -Math.abs(Math.sin(angle)) * 0.06;
+    card.position.z = j * 0.003;  // bigger z step → cards don't z-fight
+  }
+}
+
+// Local player's own hands — same bear skin + forest shirt as seat 0's
+// character, since that's the player in SP. Sized smaller because it
+// sits attached to the camera (world distance ≈ 0.8) instead of 2.2
+// away like a normal NPC.
+function createPlayerOwnHand(){
+  // Local origin: roughly where the player's own chest/hands would
+  // be, in world space. The whole group gets placed in init3D at the
+  // south seat's "edge" position.
+  const g = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({color: 0x6b4226, roughness: 0.6});
+  const sleeveMat = new THREE.MeshStandardMaterial({color: 0x3a5311, roughness: 0.82});
+  const cuffMat = new THREE.MeshStandardMaterial({color: 0x1a2410, roughness: 0.7});
+
+  // Both arms come forward (−Z) onto the table from the player's torso.
+  for(const side of [-1, 1]){
+    const sleeve = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.095, 0.30, 12),
+      sleeveMat
+    );
+    sleeve.position.set(side * 0.22, 0.08, 0.18);
+    sleeve.rotation.x = -0.9;
+    sleeve.rotation.z = side * 0.14;
+    g.add(sleeve);
+
+    const cuff = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.08, 0.04, 12),
+      cuffMat
+    );
+    cuff.position.set(side * 0.18, 0.00, -0.02);
+    cuff.rotation.x = -0.6;
+    cuff.rotation.z = side * 0.14;
+    g.add(cuff);
+
+    const forearm = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.07, 0.06, 0.24, 12),
+      skinMat
+    );
+    forearm.position.set(side * 0.14, -0.02, -0.18);
+    forearm.rotation.x = -0.4;
+    forearm.rotation.z = side * 0.22;
+    g.add(forearm);
+
+    const hand = new THREE.Mesh(
+      new THREE.SphereGeometry(0.07, 12, 10),
+      skinMat
+    );
+    hand.position.set(side * 0.08, 0.02, -0.32);
+    hand.scale.set(1.0, 0.75, 1.3);
+    g.add(hand);
+  }
+
+  // Card fan — tilted up toward the player's face so the camera, which
+  // is above and behind, sees the card backs in a clear arc.
+  const fanGroup = new THREE.Group();
+  fanGroup.position.set(0, 0.08, -0.28);
+  fanGroup.rotation.x = 0.7;
+
+  const CARD_W = 0.11, CARD_H = 0.15, CARD_T = 0.003;
+  const backMat = new THREE.MeshStandardMaterial({color: 0x7f1d1d, roughness: 0.65});
+  const edgeMat = new THREE.MeshStandardMaterial({color: 0xfef3c7, roughness: 0.4});
+  const cardMats = [edgeMat, edgeMat, edgeMat, edgeMat, backMat, backMat];
+
+  const cardMeshes = [];
+  for(let i=0; i<MAX_CARDS_IN_FAN; i++){
+    const card = new THREE.Mesh(new THREE.BoxGeometry(CARD_W, CARD_H, CARD_T), cardMats);
+    fanGroup.add(card);
+    cardMeshes.push(card);
+  }
+  layoutCardFan(cardMeshes, 5);
+  g.add(fanGroup);
+
+  g.userData.cardMeshes = cardMeshes;
+  g.userData.fanGroup = fanGroup;
+  return g;
+}
+
 function makeBearNPC(cfg){
   const g = new THREE.Group();
   g.position.set(cfg.x, 0, cfg.z);
@@ -2095,6 +2305,12 @@ function makeBearNPC(cfg){
     inner.position.set(side * 0.24, 2.35, -0.01);
     g.add(inner);
   }
+
+  attachHandsAndCards(g, {
+    shirtColor: 0x3a5311,  // forest green shirt
+    cuffColor:  0x1a2410,  // dark green cuff
+    skinColor:  0x6b4226,  // bear fur
+  });
 
   g.rotation.y = Math.atan2(-cfg.x, -cfg.z);
   return g;
@@ -2417,6 +2633,12 @@ function init3D(){
     slotMeshes[MP.mySlot || 0].group.visible = false;
   }
 
+  // The local player's 3D hand model is intentionally not shown — the
+  // HTML overlay already shows their cards face-up at the bottom, so
+  // an extra 3D hand just clutters the view. The NPC hands and card
+  // fans are what sell "everyone's holding cards".
+  playerOwnHand = null;
+
   addEventListener('resize', () => {
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth/innerHeight;
@@ -2591,6 +2813,12 @@ function makePigNPC(cfg){
     innerEar.rotation.x = -0.25;
     g.add(innerEar);
   }
+
+  attachHandsAndCards(g, {
+    shirtColor: 0xa83030,  // red plaid shirt base
+    cuffColor:  0x3a0a0a,  // dark red cuff
+    skinColor:  0xffc8d6,  // pig skin
+  });
 
   // Pure y-axis spin toward the table center — lookAt() also TILTED
   // the body forward (because target y > group y) and shoved the chest
@@ -2787,6 +3015,12 @@ function makeCowNPC(cfg){
   tuft.position.set(0, 2.36, -0.02);
   g.add(tuft);
 
+  attachHandsAndCards(g, {
+    shirtColor: 0xf0ead6,  // cream button-up
+    cuffColor:  0xa8995a,  // tan cuff
+    skinColor:  0x6b3a18,  // cow hide
+  });
+
   // Pure y-axis spin toward the table center
   g.rotation.y = Math.atan2(-cfg.x, -cfg.z);
   return g;
@@ -2952,6 +3186,12 @@ function makeFoxNPC(cfg){
     inner.rotation.z = side * 0.18;
     g.add(inner);
   }
+
+  attachHandsAndCards(g, {
+    shirtColor: 0x1a1a1a,  // black leather jacket
+    cuffColor:  0x0a0a0a,  // darker cuff
+    skinColor:  0xb8470a,  // fox russet
+  });
 
   // Pure y-axis spin toward the table center
   g.rotation.y = Math.atan2(-cfg.x, -cfg.z);
