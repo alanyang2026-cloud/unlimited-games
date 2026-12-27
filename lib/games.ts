@@ -101,6 +101,8 @@ export const GAMES: Game[] = [
     description: "Hold your lane and dodge incoming asteroids. Steer up and down, shoot to clear.",
     color: "from-indigo-500 to-fuchsia-600",
     controls: "↑ ↓ / W S to steer · Space to fire",
+    cover: "/covers/cover-sky-dodge.png",
+    longDescription: "A fast vertical shooter in a neon asteroid field. Your ship holds the lane while rocks and glowing orbs rain down — weave through the gaps, blast what you can't dodge, and chase the high score. One hit ends the run.",
     tags: ["arcade", "action"],
   },
   {
@@ -110,6 +112,8 @@ export const GAMES: Game[] = [
     description: "Break every brick. Catch power-ups for wide paddle, laser, and multi-ball.",
     color: "from-rose-500 to-red-600",
     controls: "Mouse / Touch to move paddle · Space to launch",
+    cover: "/covers/cover-breakout.png",
+    longDescription: "A loud, neon take on the arcade classic. Launch the ball, bounce it off the paddle, and smash every brick in the wall. Catch falling power-ups — wider paddle, piercing laser, multi-ball chaos — and stack combos for a higher score. One life, one wall, clear it all.",
     tags: ["arcade", "classic"],
   },
   {
@@ -130,6 +134,8 @@ export const GAMES: Game[] = [
     description: "Multiplayer snake vs AI bots. Eat, grow, dominate!",
     color: "from-violet-600 to-purple-800",
     controls: "Mouse to steer · Click / Space to boost",
+    cover: "/covers/cover-snake-battle.png",
+    longDescription: "Snake meets battle royale. Steer a neon snake through an arena full of AI opponents, eat glowing orbs to grow, and cut other snakes off so they crash into you. Boost at the right moment to swerve, or to take out a bigger snake going too fast. Last snake standing.",
     tags: ["multiplayer", "io", "arcade"],
   },
   {
@@ -139,6 +145,8 @@ export const GAMES: Game[] = [
     description: "Neon 1v1 fighter. Punch, kick, KO!",
     color: "from-rose-600 to-amber-600",
     controls: "WASD move · J punch · K kick · L super · S block",
+    cover: "/covers/cover-arcade-brawl.png",
+    longDescription: "Pure neon stickman combat. Pick your weapon — fist, sword, hammer, chainsaw — and KO the AI before it KOs you. Health bars, blocking, i-frames after a hit, a map with pit traps the AI tries to dodge. Short rounds, no lives system, great for a one-minute break.",
     tags: ["fighting", "action"],
   },
   {
@@ -166,6 +174,8 @@ export const GAMES: Game[] = [
     description: "Race down the mountain. Dodge, punch, win the trail.",
     color: "from-green-700 to-amber-700",
     controls: "WASD steer · Space / J punch riders · S brake",
+    cover: "/covers/cover-downhill-brawl.png",
+    longDescription: "Two riders, one mountain. Carve down the neon slope, elbow and punch your way past rivals, and hit the finish first. Lean hard into turns, brake late through the pines, and trade hits while holding your line.",
     tags: ["racing", "action"],
   },
   {
@@ -175,6 +185,8 @@ export const GAMES: Game[] = [
     description: "Climb the ELO ladder. AI scales with your rating.",
     color: "from-amber-600 to-stone-800",
     controls: "Click piece to see moves · Click target to play",
+    cover: "/covers/cover-chess.png",
+    longDescription: "Full chess with a rating that follows you from game to game. The AI tunes itself to your current ELO, so every game is a real test — not a cakewalk and not a wall. Win to climb, lose to recalibrate.",
     tags: ["strategy", "board", "classic"],
   },
   {
@@ -193,6 +205,8 @@ export const GAMES: Game[] = [
     description: "3D bluffing cards. Lie, accuse, spin the revolver — survive.",
     color: "from-amber-900 to-stone-950",
     controls: "Click cards · PLAY / CALL LIAR · Space to fire",
+    cover: "/covers/cover-liars-tavern.png",
+    longDescription: "A 3D bluffing card game set in a dim western saloon. Play the right card, lie about it, or call out your opponent's lie — get it wrong and you spin the revolver. Last cowboy standing wins. Short, tense, and great for a quick round or a whole evening.",
     tags: ["card", "multiplayer", "strategy"],
   },
   {
@@ -260,6 +274,8 @@ export const GAMES: Game[] = [
     description: "Eat smaller fish to grow through 4 tiers. Dodge bigger fish, snapping clams, mines, pufferfish, submarines.",
     color: "from-cyan-600 to-blue-900",
     controls: "Mouse / touch / arrow keys to swim · Eat smaller · Avoid bigger",
+    cover: "/covers/cover-feeding-frenzy.png",
+    longDescription: "Swim, eat smaller fish, grow through four size tiers, and try not to get eaten yourself. The sea gets busier as you grow: snapping clams, drifting mines, spiky pufferfish, and submarines all want a piece of you. A chill arcade loop you can dip into for ninety seconds or chase a high score on for ten minutes.",
     tags: ["arcade", "action"],
   },
 ];
