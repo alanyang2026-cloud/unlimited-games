@@ -782,6 +782,13 @@ function mpEnterLobby(){
 
     MP.db.ref('tavern/rooms/' + MP.roomId + '/players/' + MP.playerId).onDisconnect().remove();
 
+    // If the HOST drops before the match starts (closes tab, loses net),
+    // nuke the whole room so it doesn't sit forever in Browse at 0/4.
+    // Cancelled in hostStartMatch() once the game is live.
+    if(MP.isHost){
+      MP._hostRoomOnDisc = MP.db.ref('tavern/rooms/' + MP.roomId).onDisconnect().remove();
+    }
+
     if(MP.roomWatcher) MP.roomWatcher();
     const handler = snapR => mpOnRoomChange(snapR.val());
     MP.roomRef.on('value', handler);
@@ -845,6 +852,11 @@ window.hostStartMatch = function(){
   if(!MP.isHost || MP.matched) return;
   MP.matched = true;
   console.log('[MP] Host starting match with', Object.keys(MP.roomPlayers).length, 'humans');
+  // Game is live — don't let the lobby-stage auto-delete fire anymore.
+  // We'll explicitly remove the room below, and we don't want a stray
+  // disconnect to wipe the match state.
+  try { MP._hostRoomOnDisc?.cancel(); } catch { /* noop */ }
+  MP._hostRoomOnDisc = null;
   MP.roomRef.update({ started: true }).then(() => {
     setTimeout(() => MP.roomRef.remove().catch(()=>{}), 1500);
   });
@@ -3883,9 +3895,35 @@ function startBrowseRooms(){
     if(scheduled) return; scheduled=true;
     requestAnimationFrame(() => {
       scheduled=false;
+      const now = Date.now();
+      // "stale" thresholds — tuned so brief host blips don't kill a live
+      // lobby, but yesterday's abandoned rooms vanish on sight.
+      const STALE_MS       = 2 * 60 * 60 * 1000; // 2h: nuke outright
+      const EMPTY_STALE_MS =     5 * 60 * 1000;  // 5min: nuke if also 0/4
+
       const rooms = Object.entries(cache)
         .map(([id,r]) => ({id, ...(r||{})}))
-        .filter(r => r && !r.started && r.hostId)
+        .filter(r => {
+          if(!r || r.started || !r.hostId) return false;
+          const players = r.players || {};
+          const count   = Object.keys(players).length;
+          const age     = now - (r.createdAt || 0);
+
+          // Garbage-collect clearly-dead rooms: delete AND skip.
+          const noHost  = !players[r.hostId];
+          const empty   = count === 0;
+          const dead =
+            age > STALE_MS ||
+            ((empty || noHost) && age > EMPTY_STALE_MS);
+          if(dead){
+            MP.db.ref('tavern/rooms/' + r.id).remove().catch(()=>{});
+            return false;
+          }
+          // Not yet old enough to delete, but still hide if the host is
+          // gone — nothing meaningful to join.
+          if(empty || noHost) return false;
+          return true;
+        })
         .sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
       renderRoomList(rooms);
     });
