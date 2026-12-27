@@ -1988,10 +1988,24 @@ function showTargetCard(rank){
 // Built so the muzzle is at local +x (length ~0.10), the grip
 // hangs at -y. The NPC starts holding it pointing forward (+z)
 // and rotates it to point at their temple (-x).
-function makeMiniRevolver(){
+// Per-kind skin colors — matched to attachHandsAndCards().
+const SKIN_BY_KIND = {
+  bear: 0x6b4226,
+  pig:  0xffc8d6,
+  cow:  0x6b3a18,
+  fox:  0xb8470a,
+};
+
+function makeMiniRevolver(skinColor = 0x8a5636){
   const g = new THREE.Group();
   const metalMat = new THREE.MeshStandardMaterial({color:0x2a2a2e, roughness:0.4, metalness:0.7});
   const drumMat  = new THREE.MeshStandardMaterial({color:0x3a3a3e, roughness:0.3, metalness:0.8});
+  const skinMat  = new THREE.MeshStandardMaterial({color: skinColor, roughness:0.6});
+  const knuckleMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(skinColor).offsetHSL(0, 0, 0.08).getHex(),
+    roughness:0.55,
+  });
+
   // Grip
   const grip = new THREE.Mesh(
     new THREE.BoxGeometry(0.025, 0.075, 0.022),
@@ -2025,12 +2039,62 @@ function makeMiniRevolver(){
   );
   sight.position.set(0.100, 0.02, 0);
   g.add(sight);
+
+  // ── Hand gripping the revolver ──────────────────────────────
+  // A chunky fist wrapping the grip, with 4 knuckles over the top
+  // and a short forearm extending down-outward (away from the head
+  // the gun will be pointed at). Everything sits on the "near side"
+  // of the grip so the barrel still reads clean from any camera angle.
+  const fist = new THREE.Mesh(
+    new THREE.SphereGeometry(0.045, 14, 12), skinMat
+  );
+  fist.position.set(-0.032, -0.03, 0);
+  fist.scale.set(1.0, 1.1, 1.3);
+  g.add(fist);
+
+  // Knuckle row on top of the fist (visible wrapping over the grip)
+  for(let i = 0; i < 4; i++){
+    const k = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), knuckleMat);
+    k.position.set(-0.044 + i*0.006, -0.015, 0.024 - i*0.004);
+    g.add(k);
+  }
+
+  // Thumb curling over the top of the grip
+  const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.012, 0.045, 10), skinMat);
+  thumb.position.set(-0.012, -0.012, -0.012);
+  thumb.rotation.set(1.2, 0.3, -0.4);
+  g.add(thumb);
+
+  // Forearm stub — a short cylinder from the fist going down-outward
+  // (back toward the character's own shoulder). Short enough that it
+  // reads as "arm bent up to the head" rather than a full limb.
+  const forearm = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.030, 0.034, 0.18, 12), skinMat
+  );
+  // Starts at the fist, extends in direction (-x, -y) i.e. back and down
+  forearm.position.set(-0.055, -0.11, 0);
+  forearm.rotation.z = -0.55;  // tilted toward the character's body
+  g.add(forearm);
+
+  // Cuff ring at the far end of the forearm — colored darker than
+  // skin so it reads as a sleeve edge.
+  const cuff = new THREE.Mesh(
+    new THREE.TorusGeometry(0.036, 0.009, 8, 16),
+    new THREE.MeshStandardMaterial({color: 0x15200a, roughness:0.75})
+  );
+  cuff.position.set(-0.108, -0.17, 0);
+  cuff.rotation.z = -0.55;
+  cuff.rotation.x = Math.PI/2;
+  g.add(cuff);
+
   return g;
 }
 
 // Start a self-shoot animation on a given NPC mesh.  Plays in render loop.
 function startNpcShoot(meshObj, hit, onDone){
-  const gun = makeMiniRevolver();
+  const kind = meshObj.group?.userData?.kind;
+  const skin = SKIN_BY_KIND[kind] ?? 0x8a5636;
+  const gun = makeMiniRevolver(skin);
   // BIGGER so it's clearly visible from across the table
   gun.scale.set(2.4, 2.4, 2.4);
   // Start at "hand level" in front of chest, barrel pointing forward
