@@ -78,14 +78,16 @@
   @keyframes flipIn{from{transform:rotateY(180deg) translateY(-24px)}to{transform:rotateY(0deg) translateY(0)}}
 
   /* Roulette overlay */
-  .rou{position:fixed;inset:0;background:radial-gradient(circle,rgba(60,8,8,.92),#000 75%);display:none;align-items:center;justify-content:center;flex-direction:column;z-index:80;color:#fef3c7;font-family:Georgia,serif}
+  .rou{position:fixed;inset:0;background:radial-gradient(circle,rgba(60,8,8,.92),#000 75%);display:none;align-items:center;justify-content:center;flex-direction:column;z-index:80;color:#fef3c7;font-family:Georgia,serif;overflow:auto;padding:16px}
   .rou.on{display:flex}
-  .rou h2{font-size:30px;color:#fbbf24;margin-bottom:6px;text-shadow:0 0 24px rgba(251,191,36,.7);letter-spacing:.1em}
-  .rou .sub{font-size:14px;color:#d6d3d1;margin-bottom:14px;letter-spacing:.05em}
+  .rou h2{font-size:26px;color:#fbbf24;margin:0 0 4px 0;text-shadow:0 0 24px rgba(251,191,36,.7);letter-spacing:.1em}
+  .rou .sub{font-size:13px;color:#d6d3d1;margin-bottom:8px;letter-spacing:.05em}
 
-  /* Revolver stage — one combined SVG with the gun, your hand, and
-     the cylinder. No separate floating disc anymore. */
-  .revstage{position:relative;width:520px;height:420px;margin:0 0 4px 0;display:flex;align-items:center;justify-content:center}
+  /* Revolver stage — fits inside typical iframe height (~700px total
+     overlay budget). Width/height constrained so the barrel stays in
+     frame on small screens. SVG scales via viewBox. */
+  .revstage{position:relative;width:min(380px,90vw);aspect-ratio:520/420;margin:0;display:flex;align-items:center;justify-content:center}
+  .revolver{width:100%;height:100%}
   .revolver{opacity:0;transition:opacity .35s;filter:drop-shadow(0 10px 22px rgba(0,0,0,.8))}
   .revolver.show{opacity:1;animation:revIn .5s cubic-bezier(.2,.7,.2,1.1) both}
   @keyframes revIn{
@@ -100,20 +102,21 @@
   }
   /* Chambers group inside the SVG — rotates on spin */
   #chambers{transform-origin:260px 155px;transition:transform 2s cubic-bezier(.2,.5,.1,1)}
-  /* Muzzle flash sits where the barrel tip is on the SVG scene */
-  .muzzleflash{position:absolute;top:92px;right:40px;width:110px;height:110px;background:radial-gradient(circle,#fffac0 0%,#fbbf24 30%,#dc2626 65%,transparent 80%);border-radius:50%;transform:scale(0);opacity:0;pointer-events:none;mix-blend-mode:screen}
+  /* Muzzle flash + spark use % so they track the muzzle no matter
+     what the SVG's rendered size ends up being. */
+  .muzzleflash{position:absolute;top:1%;left:88%;width:22%;aspect-ratio:1;background:radial-gradient(circle,#fffac0 0%,#fbbf24 30%,#dc2626 65%,transparent 80%);border-radius:50%;transform:translate(-50%,-50%) scale(0);opacity:0;pointer-events:none;mix-blend-mode:screen}
   .muzzleflash.on{animation:flash .4s ease-out}
   @keyframes flash{
-    0%{transform:scale(0);opacity:0}
-    18%{transform:scale(1.4);opacity:1}
-    100%{transform:scale(1.9);opacity:0}
+    0%{transform:translate(-50%,-50%) scale(0);opacity:0}
+    18%{transform:translate(-50%,-50%) scale(1.4);opacity:1}
+    100%{transform:translate(-50%,-50%) scale(1.9);opacity:0}
   }
-  .spark{position:absolute;top:115px;right:135px;color:#fbbf24;font-size:48px;opacity:0;pointer-events:none}
+  .spark{position:absolute;top:8%;left:74%;color:#fbbf24;font-size:clamp(28px,6vw,48px);opacity:0;pointer-events:none}
   .spark.on{animation:sparkOut .55s ease-out}
   @keyframes sparkOut{
     0%{opacity:0;transform:scale(.5)}
     25%{opacity:1;transform:scale(1.2)}
-    100%{opacity:0;transform:translateX(90px) translateY(-30px) scale(1.5)}
+    100%{opacity:0;transform:translateX(55px) translateY(-24px) scale(1.5)}
   }
   .rou .fire-btn{background:linear-gradient(180deg,#b91c1c,#7f1d1d);color:#fef3c7;border:2px solid #fca5a5;font-family:Georgia,serif;font-size:22px;padding:14px 50px;border-radius:8px;cursor:pointer;letter-spacing:.18em;box-shadow:0 6px 0 #450a0a,0 0 30px rgba(220,38,38,.6);transition:transform .1s}
   .rou .fire-btn:active{transform:translateY(3px);box-shadow:0 3px 0 #450a0a}
@@ -290,7 +293,7 @@
          The gun is tilted ~30° so you read it as "lifted to fire", not
          sitting on a table. The forearm comes up from the bottom edge
          like a first-person view. -->
-    <svg class="revolver" id="rev-svg" viewBox="0 0 520 420" width="520" height="420">
+    <svg class="revolver" id="rev-svg" viewBox="0 0 520 420" preserveAspectRatio="xMidYMid meet">
       <defs>
         <linearGradient id="barrelGrad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#5a5a62"/>
