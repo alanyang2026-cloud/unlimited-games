@@ -26,7 +26,7 @@ declare global {
 
 type CategoryId = (typeof CATEGORIES)[number]["id"];
 
-const HERO_ID = "arcade-brawl";
+const DEFAULT_HERO_ID = "arcade-brawl";
 
 function Section({
   eyebrow,
@@ -58,6 +58,7 @@ function Section({
 export default function HomePage() {
   const [hotIds, setHotIds] = useState<Set<string>>(new Set());
   const [cat, setCat] = useState<CategoryId>("all");
+  const [heroId, setHeroId] = useState<string>(DEFAULT_HERO_ID);
 
   useEffect(() => {
     let cancelled = false;
@@ -74,7 +75,22 @@ export default function HomePage() {
     return () => { cancelled = true; };
   }, []);
 
-  const hero = GAMES.find((g) => g.id === HERO_ID) ?? GAMES[0];
+  // When a card is first-click-selected, mirror it into the hero so the
+  // big preview at the top updates. Smoothly scroll up so the user sees it.
+  useEffect(() => {
+    const onCardSelect = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (!id || !GAMES.some((g) => g.id === id)) return;
+      setHeroId(id);
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    };
+    window.addEventListener("geek-card-select", onCardSelect);
+    return () => window.removeEventListener("geek-card-select", onCardSelect);
+  }, []);
+
+  const hero = GAMES.find((g) => g.id === heroId) ?? GAMES[0];
   const hotGames = useMemo(() => GAMES.filter((g) => hotIds.has(g.id)), [hotIds]);
   const newGames = useMemo(() => GAMES.filter((g) => NEW_IDS.has(g.id)), []);
   const classics = useMemo(() => GAMES.filter((g) => CLASSIC_IDS.has(g.id)), []);
