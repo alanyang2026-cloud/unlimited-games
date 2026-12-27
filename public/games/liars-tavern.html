@@ -1510,12 +1510,37 @@ function npcTakeAction(p, persona){
   while(idxs.length < n && badsRem.length)  idxs.push(badsRem.pop());
   idxs.sort((a,b)=>b-a);
   const cards = idxs.map(i => p.hand.splice(i,1)[0]);
-  G.lastPlay = { playerIdx: G.players.indexOf(p), cards, count: cards.length };
-  SFX.cardPlay();
-  showMsg(`${p.name} plays ${cards.length} card${cards.length>1?'s':''}.`);
-  log(`${p.name}: play ${cards.length}`);
-  mpBroadcastState();
-  setTimeout(nextTurn, 1100);
+
+  // ── TELL — show the player a visual cue before the actual play, so
+  // the game becomes about reading opponents, not just counting cards.
+  // Each personality tells differently; fox throws occasional false
+  // tells on honest plays, which makes his signal untrustworthy.
+  const isBluff = cards.some(c => c !== G.target && c !== 'X');
+  const slotIdx = G.players.indexOf(p);
+  const kind = p.kind;
+  const shouldTell =
+    kind === 'pig'  ? isBluff :                          // honest tell
+    kind === 'bear' ? (isBluff || cards.length >= 2) :   // nervous on bluff or big play
+    kind === 'fox'  ? (isBluff || Math.random() < 0.35) :// grins on bluff AND sometimes on honest
+    kind === 'cow'  ? isBluff :                          // tiny pause when lying
+    false;
+
+  const finalize = () => {
+    G.lastPlay = { playerIdx: slotIdx, cards, count: cards.length };
+    SFX.cardPlay();
+    showMsg(`${p.name} plays ${cards.length} card${cards.length>1?'s':''}.`);
+    log(`${p.name}: play ${cards.length}`);
+    mpBroadcastState();
+    setTimeout(nextTurn, 1100);
+  };
+
+  if(shouldTell){
+    playTell(slotIdx, isBluff ? 'bluff' : 'false');
+    // Give the tell animation time to read before the card goes down.
+    setTimeout(finalize, 650);
+  } else {
+    finalize();
+  }
 }
 
 function npcAccuseProbability(p){
@@ -2312,6 +2337,9 @@ function makeBearNPC(cfg){
     skinColor:  0x6b4226,  // bear fur
   });
 
+  g.userData.head = head;
+  g.userData.torso = torso;
+  g.userData.kind = 'bear';
   g.rotation.y = Math.atan2(-cfg.x, -cfg.z);
   return g;
 }
@@ -2820,6 +2848,9 @@ function makePigNPC(cfg){
     skinColor:  0xffc8d6,  // pig skin
   });
 
+  g.userData.head = head;
+  g.userData.torso = torso;
+  g.userData.kind = 'pig';
   // Pure y-axis spin toward the table center — lookAt() also TILTED
   // the body forward (because target y > group y) and shoved the chest
   // INSIDE the table cylinder, making the NPC occlude themselves.
@@ -3021,6 +3052,9 @@ function makeCowNPC(cfg){
     skinColor:  0x6b3a18,  // cow hide
   });
 
+  g.userData.head = head;
+  g.userData.torso = torso;
+  g.userData.kind = 'cow';
   // Pure y-axis spin toward the table center
   g.rotation.y = Math.atan2(-cfg.x, -cfg.z);
   return g;
@@ -3193,6 +3227,9 @@ function makeFoxNPC(cfg){
     skinColor:  0xb8470a,  // fox russet
   });
 
+  g.userData.head = head;
+  g.userData.torso = torso;
+  g.userData.kind = 'fox';
   // Pure y-axis spin toward the table center
   g.rotation.y = Math.atan2(-cfg.x, -cfg.z);
   return g;
@@ -3261,10 +3298,72 @@ function makeNPC(cfg){
   return g;
 }
 
+// Tiny tween manager — each entry is a {t0, durMs, setter, onDone}.
+// render() steps every entry by its 0..1 progress and removes completed
+// tweens. Used for NPC tells so they animate without blocking turn flow.
+let activeTweens = [];
+function tween(durMs, setter, onDone){
+  activeTweens.push({ t0: performance.now(), durMs, setter, onDone });
+}
+
+// Trigger a per-kind tell animation on slot i. "intent" says WHY the
+// NPC is tipping their hand — 'bluff' is the true signal, 'false' is
+// a deliberate red-herring (fox uses this to confuse readers).
+function playTell(slotIdx, intent){
+  const slot = slotMeshes[slotIdx];
+  if(!slot || !slot.group || !slot.group.userData) return;
+  const kind = slot.group.userData.kind;
+  const head = slot.group.userData.head;
+  const torso = slot.group.userData.torso;
+  if(!head) return;
+
+  if(kind === 'pig'){
+    // Head wiggle — quick sniff left-right-left. Clearly visible.
+    tween(520, p => {
+      head.rotation.y = Math.sin(p * Math.PI * 3) * 0.26;
+    }, () => { head.rotation.y = 0; });
+  } else if(kind === 'bear'){
+    // Lean back and glance away — a nervous full-torso reset.
+    tween(600, p => {
+      const s = Math.sin(p * Math.PI);
+      if(torso) torso.rotation.x = -s * 0.10;
+      head.rotation.x = -s * 0.15;
+      head.rotation.y = s * 0.08;
+    }, () => { if(torso) torso.rotation.x = 0; head.rotation.x = 0; head.rotation.y = 0; });
+  } else if(kind === 'fox'){
+    // Grin + ear-flick tilt — short and a touch sly. Also fires on
+    // honest plays sometimes, so this is a WEAK read.
+    tween(420, p => {
+      const s = Math.sin(p * Math.PI);
+      head.rotation.z = s * 0.14;
+      head.rotation.y = s * -0.10;
+    }, () => { head.rotation.z = 0; head.rotation.y = 0; });
+  } else if(kind === 'cow'){
+    // Cow's tell is a stillness — she holds for a beat and then plays.
+    // The visual "tell" is a tiny single dip of the head (chewing-pause),
+    // which reads as "she's thinking hard right now".
+    tween(700, p => {
+      const s = Math.sin(p * Math.PI);
+      head.rotation.x = s * 0.09;
+    }, () => { head.rotation.x = 0; });
+  }
+}
+
 function render(){
   requestAnimationFrame(render);
   if(!renderer) return;
   const t = performance.now() * 0.001;
+
+  // Step active tweens — remove any that have completed
+  if(activeTweens.length){
+    const now = performance.now();
+    activeTweens = activeTweens.filter(tw => {
+      const p = Math.min(1, (now - tw.t0) / tw.durMs);
+      tw.setter(p);
+      if(p >= 1){ tw.onDone && tw.onDone(); return false; }
+      return true;
+    });
+  }
 
   // Flickering single candle — keep it lively but bright enough to light the room
   for(let i=0;i<candleLights.length;i++){
