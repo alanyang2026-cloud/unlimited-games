@@ -1107,6 +1107,7 @@ function startRound(){
   G.phase = 'play';
   log(`Round ${G.round} · Target ${G.target}`);
   updateUI();
+  clearPlayedPile();          // sweep last round's cards off the table
   showTargetCard(G.target);   // local 3D effect
   mpBroadcastState();
   scheduleNpcIfNeeded();
@@ -1151,6 +1152,7 @@ function playFromSlot(slot, indices){
   const cards = idxs.map(i => hand.splice(i,1)[0]);
   G.lastPlay = { playerIdx: slot, cards, count: cards.length };
   SFX.cardPlay();
+  animatePlayedCard(slot, cards.length);
   const name = G.players[slot].name;
   const verb = slot === MP.mySlot ? 'You play' : `${name} plays`;
   showMsg(`${verb} ${cards.length} card${cards.length>1?'s':''} as "${G.target}".`);
@@ -1195,6 +1197,65 @@ function resolveLiar(accuserIdx){
 }
 
 const cardsStr = (cards) => cards.map(c => c === 'X' ? '🃏' : c).join(' ');
+
+// Spawns one or more card-back meshes that tween from the given slot's
+// hand position to the central played-cards pile, land flat and stay.
+// Called on every play so you can see cards actually leave the hand
+// and land on the table.
+function animatePlayedCard(slotIdx, count){
+  if(!scene || !slotMeshes) return;
+  const slot = slotMeshes[slotIdx];
+  if(!slot || !slot.group || !slot.group.userData || !slot.group.userData.fanGroup) return;
+  const fan = slot.group.userData.fanGroup;
+  // Hand position (where the fan sits) in world coordinates
+  const startWorld = fan.getWorldPosition(new THREE.Vector3());
+  // End position — centered on the pile, slight random jitter so the
+  // stack looks like real cards tossed down, not a perfect column
+  const stackHeight = playedPileMeshes.length * 0.005;
+  const CARD_W = 0.22, CARD_H = 0.32, CARD_T = 0.008;
+  const backMat = new THREE.MeshStandardMaterial({color: 0x7f1d1d, roughness: 0.65});
+  const edgeMat = new THREE.MeshStandardMaterial({color: 0xede1bf, roughness: 0.7});
+  const mats = [edgeMat, edgeMat, edgeMat, edgeMat, backMat, backMat];
+
+  for(let k = 0; k < count; k++){
+    const card = new THREE.Mesh(new THREE.BoxGeometry(CARD_W, CARD_H, CARD_T), mats);
+    card.position.copy(startWorld);
+    // Start upright (as if held), end flat on the table
+    card.rotation.set(-0.75, 0, 0);
+    scene.add(card);
+
+    const jitterX = (Math.random() - 0.5) * 0.18;
+    const jitterZ = (Math.random() - 0.5) * 0.18;
+    const spin = (Math.random() - 0.5) * 0.6;
+    const endPos = new THREE.Vector3(jitterX, TABLE_TOP_Y_GLOBAL + 0.01 + stackHeight + k * 0.005, jitterZ);
+    const startPos = startWorld.clone();
+    const startRotX = -0.75;
+    // Stagger multi-card plays so cards land in sequence
+    setTimeout(() => {
+      tween(400, p => {
+        // Ease-in-out arc; rise mid-flight so it reads as a toss
+        const arc = Math.sin(p * Math.PI) * 0.35;
+        card.position.lerpVectors(startPos, endPos, p);
+        card.position.y += arc;
+        card.rotation.x = startRotX + (-(Math.PI/2) - startRotX) * p;
+        card.rotation.y = spin * p;
+      }, () => {
+        card.position.copy(endPos);
+        card.rotation.set(-Math.PI/2, spin, 0);
+        playedPileMeshes.push(card);
+      });
+    }, k * 110);
+  }
+}
+
+// Remove every card from the central pile — called at round reset.
+function clearPlayedPile(){
+  playedPileMeshes.forEach(c => {
+    scene.remove(c);
+    c.geometry.dispose();
+  });
+  playedPileMeshes = [];
+}
 
 // Centered overlay that flips the called-out cards face-up — each card
 // starts face-down (red back) and rotates to show its face, staggered
@@ -1528,6 +1589,7 @@ function npcTakeAction(p, persona){
   const finalize = () => {
     G.lastPlay = { playerIdx: slotIdx, cards, count: cards.length };
     SFX.cardPlay();
+    animatePlayedCard(slotIdx, cards.length);
     showMsg(`${p.name} plays ${cards.length} card${cards.length>1?'s':''}.`);
     log(`${p.name}: play ${cards.length}`);
     mpBroadcastState();
@@ -1674,6 +1736,10 @@ let slotMeshes = [null, null, null, null];
 let mouseTarget = { x:0, y:0 };
 let cameraBaseRot = { x: 0, y: 0 };       // rest rotation per slot (added to mouse offset)
 let targetCardMesh = null;       // the round's target card that rises out of the pile
+// Visible stack of played cards in the centre of the table. Each entry
+// is a card mesh added by animatePlayedCard() and removed when the
+// pile is reset (end of round).
+let playedPileMeshes = [];
 let targetCardRiseT = 0;         // 0→1 rise animation progress
 let TABLE_TOP_Y_GLOBAL = 1.04;   // mirror of the in-init local; used for card y
 // Per-NPC self-shoot animation queue.  Each entry:
@@ -2035,56 +2101,77 @@ function attachHandsAndCards(group, opts){
   const cuffMat  = new THREE.MeshStandardMaterial({color: cuffColor,  roughness: 0.7});
   const skinMat  = new THREE.MeshStandardMaterial({color: skinColor,  roughness: 0.6});
 
-  // Build one arm — shoulder → bent elbow → hand resting at the table
-  // edge. The hand holds the card fan just above the table top.
+  // Arm built from a shoulder → elbow → hand chain, each cylinder
+  // positioned by its two endpoints so the segments actually meet
+  // (previous version placed each piece independently with eyeball
+  // rotations and the segments drifted apart, which read as clipping).
+  //
+  // Shoulder sits on the dome at x=±0.42 (outside the 0.42-radius
+  // torso cylinder), elbow bends forward-and-in, hand ends up where
+  // the card fan sits.
   const makeArm = (side) => {
     const arm = new THREE.Group();
+    const shoulder = new THREE.Vector3(side * 0.42, 1.48, 0.02);
+    const elbow    = new THREE.Vector3(side * 0.30, 1.22, 0.30);
+    const hand     = new THREE.Vector3(side * 0.08, 1.23, 0.62);
 
-    const upper = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.09, 0.08, 0.32, 10),
+    const segment = (from, to, rTop, rBot, mat) => {
+      const mid = from.clone().add(to).multiplyScalar(0.5);
+      const dir = to.clone().sub(from);
+      const len = dir.length();
+      const mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(rTop, rBot, len, 10),
+        mat
+      );
+      mesh.position.copy(mid);
+      // Point the cylinder's Y axis along `dir`
+      mesh.quaternion.setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        dir.normalize()
+      );
+      return mesh;
+    };
+
+    // Shoulder cap (hides the cylinder end)
+    const shoulderCap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 12, 10),
       shirtMat
     );
-    upper.position.set(side * 0.28, 1.28, 0.12);
-    upper.rotation.x = 0.55;
-    upper.rotation.z = -side * 0.20;
-    arm.add(upper);
+    shoulderCap.position.copy(shoulder);
+    arm.add(shoulderCap);
 
+    arm.add(segment(shoulder, elbow, 0.088, 0.078, shirtMat));
+
+    // Cuff ring where sleeve meets skin
     const cuff = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.074, 0.074, 0.04, 10),
+      new THREE.TorusGeometry(0.075, 0.018, 6, 14),
       cuffMat
     );
-    cuff.position.set(side * 0.22, 1.12, 0.30);
-    cuff.rotation.x = Math.PI/2 - 0.3;
-    cuff.rotation.z = -side * 0.1;
+    cuff.position.copy(elbow);
+    const cuffDir = hand.clone().sub(elbow).normalize();
+    cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), cuffDir);
+    cuff.rotateX(Math.PI/2);
     arm.add(cuff);
 
-    const fore = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.065, 0.055, 0.28, 10),
-      skinMat
-    );
-    fore.position.set(side * 0.13, 1.20, 0.52);
-    fore.rotation.x = Math.PI/2 - 0.25;
-    fore.rotation.z = -side * 0.32;
-    arm.add(fore);
+    arm.add(segment(elbow, hand, 0.072, 0.058, skinMat));
 
-    const hand = new THREE.Mesh(
-      new THREE.SphereGeometry(0.058, 10, 8),
-      skinMat
-    );
-    hand.position.set(side * 0.07, 1.24, 0.66);
-    hand.scale.set(1.0, 0.75, 1.1);
-    arm.add(hand);
+    // Hand/paw — short flattened ellipsoid pointing along the forearm
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), skinMat);
+    paw.position.copy(hand);
+    paw.scale.set(1.0, 0.65, 1.15);
+    const pawDir = hand.clone().sub(elbow).normalize();
+    paw.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), pawDir);
+    arm.add(paw);
 
     return arm;
   };
   group.add(makeArm(-1));
   group.add(makeArm(1));
 
-  // Card-fan held between the hands — the fan sits clear of the torso
-  // (chest ends at z≈0.5 locally) and above the table edge, so it
-  // reads as "cards held in hand" rather than clipping through fabric.
+  // Card-fan held between the hands. Positioned to match the hand
+  // endpoints above so cards look gripped, not floating in front.
   const fanGroup = new THREE.Group();
-  fanGroup.position.set(0, 1.30, 0.70);
+  fanGroup.position.set(0, 1.28, 0.68);
   // Tilt the fan up so the backs face the camera's downward gaze
   fanGroup.rotation.x = -0.75;
 
