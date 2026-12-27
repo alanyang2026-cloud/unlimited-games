@@ -63,6 +63,20 @@
   .msg.on{display:block;animation:msgIn .25s ease-out}
   @keyframes msgIn{from{opacity:0;transform:translate(-50%,-12px) scale(.95)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
 
+  /* Reveal overlay — shown during resolveLiar so the called cards flip
+     face-up in front of the player instead of appearing only as text. */
+  .reveal-ov{position:absolute;top:44%;left:50%;transform:translate(-50%,-50%);display:none;gap:14px;z-index:45;pointer-events:none;perspective:900px}
+  .reveal-ov.on{display:flex;animation:msgIn .25s ease-out}
+  .reveal-card{width:92px;height:130px;position:relative;transform-style:preserve-3d;transform:rotateY(180deg);animation:flipIn .5s cubic-bezier(.2,.8,.3,1.2) forwards}
+  .reveal-card:nth-child(2){animation-delay:.12s}
+  .reveal-card:nth-child(3){animation-delay:.24s}
+  .reveal-card .face,.reveal-card .back{position:absolute;inset:0;border-radius:10px;border:2px solid #92400e;backface-visibility:hidden;display:flex;align-items:center;justify-content:center;font-family:Georgia,serif;font-weight:bold;font-size:48px;box-shadow:0 10px 26px rgba(0,0,0,.75)}
+  .reveal-card .face{background:linear-gradient(160deg,#fef9c3,#fde68a);color:#7c2d12}
+  .reveal-card .face.joker{background:linear-gradient(160deg,#f0abfc,#c084fc);color:#581c87}
+  .reveal-card .face.lie{outline:3px solid #ef4444;outline-offset:-5px;color:#7f1d1d}
+  .reveal-card .back{background:linear-gradient(135deg,#7f1d1d,#450a0a);transform:rotateY(180deg)}
+  @keyframes flipIn{from{transform:rotateY(180deg) translateY(-24px)}to{transform:rotateY(0deg) translateY(0)}}
+
   /* Roulette overlay */
   .rou{position:fixed;inset:0;background:radial-gradient(circle,rgba(60,8,8,.92),#000 75%);display:none;align-items:center;justify-content:center;flex-direction:column;z-index:80;color:#fef3c7;font-family:Georgia,serif}
   .rou.on{display:flex}
@@ -186,6 +200,7 @@
 </div>
 
 <div class="msg" id="msg"></div>
+<div class="reveal-ov" id="reveal-ov"></div>
 
 <div class="chat" id="chat">
   <div class="chat-title">💬 TAVERN CHAT</div>
@@ -370,6 +385,146 @@ const PERSONALITIES = {
     flavors: ['thinks'],
   },
 };
+
+// ── Sound effects ─────────────────────────────────────────────
+// All sounds are synthesized live via Web Audio API — zero network
+// requests, zero asset files, every effect is a handful of oscillators
+// and filtered noise. Call SFX.gunshot(), SFX.click(), SFX.cardPlay()
+// etc. First user interaction unlocks the audio context (autoplay rule).
+const SFX = (() => {
+  let ctx = null;
+  const ensure = () => {
+    if(!ctx && typeof AudioContext !== 'undefined'){
+      try { ctx = new AudioContext(); } catch(_){ ctx = null; }
+    }
+    if(ctx && ctx.state === 'suspended') ctx.resume().catch(()=>{});
+    return ctx;
+  };
+  document.addEventListener('pointerdown', ensure, { capture: true });
+
+  const noiseSource = (c, dur) => {
+    const buf = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate);
+    const d = buf.getChannelData(0);
+    for(let i=0; i<d.length; i++) d[i] = Math.random()*2 - 1;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    return src;
+  };
+  // Simple ADR envelope — attack, decay, release — shaped to a peak.
+  const env = (c, attack, decay, release, peak) => {
+    const g = c.createGain();
+    const t = c.currentTime;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + attack);
+    g.gain.linearRampToValueAtTime(peak*0.2, t + attack + decay);
+    g.gain.linearRampToValueAtTime(0, t + attack + decay + release);
+    return g;
+  };
+
+  return {
+    gunshot(){
+      const c = ensure(); if(!c) return;
+      // Loud filtered noise + sub-bass thump
+      const n = noiseSource(c, 0.4);
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(3800, c.currentTime);
+      lp.frequency.exponentialRampToValueAtTime(140, c.currentTime + 0.32);
+      const g = env(c, 0.001, 0.03, 0.34, 0.9);
+      n.connect(lp); lp.connect(g); g.connect(c.destination);
+      n.start(); n.stop(c.currentTime + 0.4);
+
+      const osc = c.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(95, c.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(30, c.currentTime + 0.22);
+      const g2 = env(c, 0.002, 0.09, 0.14, 0.75);
+      osc.connect(g2); g2.connect(c.destination);
+      osc.start(); osc.stop(c.currentTime + 0.3);
+    },
+    click(){
+      // Dry-fire mechanical click.
+      const c = ensure(); if(!c) return;
+      const n = noiseSource(c, 0.05);
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 3;
+      const g = env(c, 0.001, 0.012, 0.03, 0.5);
+      n.connect(bp); bp.connect(g); g.connect(c.destination);
+      n.start(); n.stop(c.currentTime + 0.06);
+    },
+    hammerCock(){
+      // Two mechanical clicks ~140ms apart — pull hammer back, chamber seats.
+      const one = () => {
+        const c = ensure(); if(!c) return;
+        const n = noiseSource(c, 0.04);
+        const bp = c.createBiquadFilter();
+        bp.type='bandpass'; bp.frequency.value=2400; bp.Q.value=4;
+        const g = env(c, 0.001, 0.01, 0.02, 0.4);
+        n.connect(bp); bp.connect(g); g.connect(c.destination);
+        n.start(); n.stop(c.currentTime + 0.05);
+      };
+      one();
+      setTimeout(one, 150);
+    },
+    cardPlay(){
+      // Soft paper-slide.
+      const c = ensure(); if(!c) return;
+      const n = noiseSource(c, 0.14);
+      const hp = c.createBiquadFilter();
+      hp.type = 'highpass'; hp.frequency.value = 1500;
+      const g = env(c, 0.005, 0.03, 0.09, 0.3);
+      n.connect(hp); hp.connect(g); g.connect(c.destination);
+      n.start(); n.stop(c.currentTime + 0.15);
+    },
+    cardFlip(){
+      // Sharper snap.
+      const c = ensure(); if(!c) return;
+      const n = noiseSource(c, 0.1);
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass'; bp.frequency.value = 3400; bp.Q.value = 1.3;
+      const g = env(c, 0.001, 0.02, 0.08, 0.42);
+      n.connect(bp); bp.connect(g); g.connect(c.destination);
+      n.start(); n.stop(c.currentTime + 0.12);
+    },
+    uiClick(){
+      const c = ensure(); if(!c) return;
+      const osc = c.createOscillator();
+      osc.type = 'square'; osc.frequency.value = 820;
+      const g = env(c, 0.001, 0.008, 0.02, 0.14);
+      osc.connect(g); g.connect(c.destination);
+      osc.start(); osc.stop(c.currentTime + 0.035);
+    },
+    liarShout(){
+      // Growly "LIAR!" burst — sawtooth sweep down + noise edge.
+      const c = ensure(); if(!c) return;
+      const osc = c.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(240, c.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(85, c.currentTime + 0.28);
+      const g = env(c, 0.004, 0.06, 0.26, 0.4);
+      osc.connect(g); g.connect(c.destination);
+      osc.start(); osc.stop(c.currentTime + 0.36);
+
+      const n = noiseSource(c, 0.14);
+      const bp = c.createBiquadFilter();
+      bp.type='bandpass'; bp.frequency.value=900; bp.Q.value=0.9;
+      const g2 = env(c, 0.001, 0.03, 0.11, 0.3);
+      n.connect(bp); bp.connect(g2); g2.connect(c.destination);
+      n.start(); n.stop(c.currentTime + 0.14);
+    },
+    reveal(){
+      // Tension-break tone — short wobble for the reveal moment.
+      const c = ensure(); if(!c) return;
+      const osc = c.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(440, c.currentTime);
+      osc.frequency.linearRampToValueAtTime(660, c.currentTime + 0.18);
+      const g = env(c, 0.01, 0.08, 0.12, 0.22);
+      osc.connect(g); g.connect(c.destination);
+      osc.start(); osc.stop(c.currentTime + 0.22);
+    },
+  };
+})();
 
 let G = null;
 let selected = new Set();
@@ -995,6 +1150,7 @@ function playFromSlot(slot, indices){
   const idxs = [...indices].sort((a,b)=>b-a);
   const cards = idxs.map(i => hand.splice(i,1)[0]);
   G.lastPlay = { playerIdx: slot, cards, count: cards.length };
+  SFX.cardPlay();
   const name = G.players[slot].name;
   const verb = slot === MP.mySlot ? 'You play' : `${name} plays`;
   showMsg(`${verb} ${cards.length} card${cards.length>1?'s':''} as "${G.target}".`);
@@ -1017,6 +1173,9 @@ function callLiar(){
 // Host-only.
 function resolveLiar(accuserIdx){
   G.phase = 'resolving';
+  SFX.liarShout();
+  // Little card-flip pulse so the shout and the reveal feel like one beat
+  setTimeout(() => SFX.cardFlip(), 180);
   const accusedIdx = G.lastPlay.playerIdx;
   const cards = G.lastPlay.cards;
   const isLying = cards.some(c => c !== G.target && c !== 'X');
@@ -1024,6 +1183,7 @@ function resolveLiar(accuserIdx){
   const accusedName = G.players[accusedIdx].name;
   const verb = accuserIdx === MP.mySlot ? 'You shout' : `${accuserName} shouts`;
   showMsg(`${verb}: LIAR!\n${accusedName}'s cards: ${cardsStr(cards)}\n${isLying ? '— CAUGHT!' : '— honest play!'}`);
+  showReveal(cards, G.target);
   log(`${accuserName} → ${accusedName}: ${isLying?'CAUGHT':'wrong'}`);
   // Stash the reveal in state so client also sees the cards
   G.reveal = { accuserIdx, accusedIdx, cards: cards.slice(), isLying };
@@ -1035,6 +1195,32 @@ function resolveLiar(accuserIdx){
 }
 
 const cardsStr = (cards) => cards.map(c => c === 'X' ? '🃏' : c).join(' ');
+
+// Centered overlay that flips the called-out cards face-up — each card
+// starts face-down (red back) and rotates to show its face, staggered
+// by 120ms. Bad-vs-target cards get a red outline so caught lies read
+// instantly.
+function showReveal(cards, target){
+  const ov = document.getElementById('reveal-ov');
+  if(!ov) return;
+  ov.innerHTML = '';
+  cards.forEach((c) => {
+    const isJoker = c === 'X';
+    const isLie = !isJoker && c !== target;
+    const sym = isJoker ? '🃏' : c;
+    const el = document.createElement('div');
+    el.className = 'reveal-card';
+    el.innerHTML =
+      `<div class="face${isJoker ? ' joker' : ''}${isLie ? ' lie' : ''}">${sym}</div>` +
+      `<div class="back"></div>`;
+    ov.appendChild(el);
+  });
+  ov.classList.add('on');
+}
+function hideReveal(){
+  const ov = document.getElementById('reveal-ov');
+  if(ov) ov.classList.remove('on');
+}
 
 // Host-only.
 function nextTurn(){
@@ -1072,6 +1258,9 @@ let pendingShooter = null;
 // (for the local human at MP.mySlot) or play a 3D self-shoot animation.
 function enterRoulette(playerIdx){
   G.phase = 'roulette';
+  hideReveal();
+  // Pre-shot tension: hammer being pulled back + chamber seating
+  SFX.hammerCock();
   G.pendingShooter = playerIdx;
   pendingShooter = playerIdx;
   const p = G.players[playerIdx];
@@ -1137,10 +1326,12 @@ function hostFireRemote(slot){
 function applyShotResult(playerIdx, hit){
   const p = G.players[playerIdx];
   if(hit){
+    SFX.gunshot();
     p.alive = false;
     log(`💀 ${p.name} eliminated`);
     showMsg(`💥 BANG — ${p.name} is dead!`);
   } else {
+    SFX.click();
     p.shotsSurvived++;
     log(`${p.name}: *click* (${6-p.shotsSurvived} chambers left)`);
     showMsg(`🔫 *click* — ${p.name} survives`);
@@ -1320,6 +1511,7 @@ function npcTakeAction(p, persona){
   idxs.sort((a,b)=>b-a);
   const cards = idxs.map(i => p.hand.splice(i,1)[0]);
   G.lastPlay = { playerIdx: G.players.indexOf(p), cards, count: cards.length };
+  SFX.cardPlay();
   showMsg(`${p.name} plays ${cards.length} card${cards.length>1?'s':''}.`);
   log(`${p.name}: play ${cards.length}`);
   mpBroadcastState();
@@ -1524,6 +1716,7 @@ function makeCardFaceTexture(rank){
 // Called each round to lift the target card out of the pile
 function showTargetCard(rank){
   if(!scene) return;
+  SFX.cardFlip();
   // Tear down old card
   if(targetCardMesh){
     scene.remove(targetCardMesh);
@@ -1945,12 +2138,26 @@ function init3D(){
   cameraBaseRot.x = camera.rotation.x;
   cameraBaseRot.y = camera.rotation.y;
 
-  // ── Lighting: brighter, cozier, with a fill hemisphere ────
-  scene.add(new THREE.AmbientLight(0xffe0b0, 0.55));
-  scene.add(new THREE.HemisphereLight(0xffd29a, 0x3a2010, 0.55));
-  // A soft warm fill light above the table so the whole room reads
-  const fill = new THREE.PointLight(0xffd4a0, 0.9, 18);
-  fill.position.set(0, 3.0, 0);
+  // ── Lighting: dim ambient + warm hemisphere + dedicated candle
+  // point light below. Previously everything was flat and bright, which
+  // killed the back-room-tavern mood — now the candle actually matters.
+  // Ambient is pulled down so the candle + fill do the heavy lifting.
+  scene.add(new THREE.AmbientLight(0xffddb0, 0.28));
+  scene.add(new THREE.HemisphereLight(0xffc488, 0x1a0a04, 0.35));
+
+  // A single directional "window moonlight" raking in from above-front
+  // left — gives every face and shoulder a defined edge instead of
+  // reading as flat shaded shapes.
+  const key = new THREE.DirectionalLight(0xffe4c2, 0.55);
+  key.position.set(-2.4, 4.0, 3.0);
+  key.target.position.set(0, 1.0, 0);
+  scene.add(key);
+  scene.add(key.target);
+
+  // Warm overhead fill so the room doesn't go pitch-black between
+  // candle flickers — subtler than before, lower drop-off.
+  const fill = new THREE.PointLight(0xffb878, 0.45, 14, 1.6);
+  fill.position.set(0, 3.2, 0);
   scene.add(fill);
 
   // Y of the table TOP surface — keep all on-table props consistent
@@ -2124,6 +2331,62 @@ function init3D(){
   );
   beam.position.set(0, 3.8, 0);
   scene.add(beam);
+
+  // ── Table dressing: whiskey tumblers, a coin stack, and a dice bowl ──
+  // These were missing — the table used to read as empty wood with just
+  // a candle. Now it reads like a back-room gambling table.
+  {
+    // Whiskey tumbler factory — short amber glass, slightly transparent.
+    const makeTumbler = (x, z) => {
+      const glass = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.075, 0.068, 0.11, 14),
+        new THREE.MeshPhysicalMaterial({
+          color: 0xcf7a2d, transparent: true, opacity: 0.55,
+          roughness: 0.15, transmission: 0.3, thickness: 0.4,
+        })
+      );
+      glass.position.set(x, TABLE_TOP_Y + 0.055, z);
+      scene.add(glass);
+      // Amber liquid inside — opaque, slightly below rim.
+      const liquid = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.072, 0.065, 0.055, 14),
+        new THREE.MeshStandardMaterial({ color: 0xa04a10, roughness: 0.3, emissive: 0x2a1004, emissiveIntensity: 0.4 })
+      );
+      liquid.position.set(x, TABLE_TOP_Y + 0.035, z);
+      scene.add(liquid);
+    };
+    // One tumbler per NPC seat (roughly in front of each).
+    makeTumbler(-0.55, -0.60);  // Cyrus (west of candle)
+    makeTumbler( 0.00, -0.45);  // Vela (north centre)
+    makeTumbler( 0.35,  0.30);  // Mort (east)
+
+    // Coin stack — 5 copper discs stacked next to the candle.
+    const coinMat = new THREE.MeshStandardMaterial({ color: 0xc08844, metalness: 0.75, roughness: 0.35 });
+    for(let i=0; i<5; i++){
+      const coin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.055, 0.008, 18),
+        coinMat
+      );
+      coin.position.set(0.15, TABLE_TOP_Y + 0.004 + i * 0.008, 0.12);
+      coin.rotation.y = i * 0.3;
+      scene.add(coin);
+    }
+
+    // Tiny dice bowl — shallow wooden dish with 2 white dice.
+    const bowl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.17, 0.15, 0.03, 18),
+      new THREE.MeshStandardMaterial({ color: 0x4a2412, roughness: 0.85 })
+    );
+    bowl.position.set(-0.30, TABLE_TOP_Y + 0.015, 0.25);
+    scene.add(bowl);
+    const diceMat = new THREE.MeshStandardMaterial({ color: 0xece0c8, roughness: 0.45 });
+    for(let i=0; i<2; i++){
+      const die = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), diceMat);
+      die.position.set(-0.30 + (i - 0.5) * 0.08, TABLE_TOP_Y + 0.055, 0.25);
+      die.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, Math.random()*Math.PI);
+      scene.add(die);
+    }
+  }
 
   // Four seats around the round table, all the same distance from
   // center (90° apart). You're south (camera). The three NPCs take
@@ -2869,9 +3132,9 @@ window.restart = () => {
   newGame();
 };
 
-document.getElementById('btn-play').onclick = play;
-document.getElementById('btn-liar').onclick = callLiar;
-document.getElementById('fire-btn').onclick = fireTrigger;
+document.getElementById('btn-play').onclick = () => { SFX.uiClick(); play(); };
+document.getElementById('btn-liar').onclick = () => { SFX.uiClick(); callLiar(); };
+document.getElementById('fire-btn').onclick = () => { SFX.uiClick(); fireTrigger(); };
 
 // Chat: Enter sends, Escape blurs.  Stop game hotkeys from firing while
 // the chat field has focus.
