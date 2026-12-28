@@ -50,7 +50,7 @@ export const CATEGORIES: { id: GameTag | "all" | "new"; label: string; emoji: st
 /** Game ids added in the last couple of releases — surfaced in the "New" tab. */
 export const NEW_IDS = new Set<string>([
   "arcade-brawl", "feeding-frenzy", "hangman", "minesweeper",
-  "liars-tavern", "potato-bros", "red-front",
+  "liars-tavern", "potato-bros", "red-front", "abyssal-fronts",
 ]);
 
 /** The nine canonical classics everybody recognizes — these outrank
@@ -209,6 +209,16 @@ export const GAMES: Game[] = [
     tags: ["strategy", "action"],
   },
   {
+    id: "abyssal-fronts",
+    title: "Abyssal Fronts",
+    emoji: "🜛",
+    description: "RTS with fog of war. Scout the dust fields, find the enemy HQ, destroy it before it destroys you.",
+    color: "from-orange-800 to-stone-950",
+    controls: "Left-click select · Left-drag box-select · Right-click to command · 1·2·3 hotkeys optional",
+    longDescription: "A mouse-first real-time strategy game set in a post-fall dust world. You command the Rustfall Collective — rusted trucks, scrap mines, conscripted riflemen, half-tracks. The enemy HQ is hidden by fog at the start: scout first, read the map, then strike. Build a mine next to ◆ debris, train an army, time your push. A full RTS loop in matches that last four to seven minutes.",
+    tags: ["strategy", "action"],
+  },
+  {
     id: "liars-tavern",
     title: "Liar's Tavern",
     emoji: "🍻",
@@ -310,6 +320,7 @@ const EMBED_MAP: Record<string, string> = {
   "squish": "/games/squish.html",
   "liars-tavern": "/games/liars-tavern.html",
   "red-front": "/games/red-front.html",
+  "abyssal-fronts": "/games/abyssal-fronts.html",
   "potato-bros": "/games/potato-bros.html",
   "rail-runner": "/games/rail-runner.html",
   "overclock": "/games/overclock.html",

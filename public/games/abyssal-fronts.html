@@ -1,0 +1,984 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Abyssal Fronts · Rustfall</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;background:#0a0806;color:#d4bf9a;font-family:'Courier New',Menlo,monospace;overflow:hidden;user-select:none}
+  #game{position:relative;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
+  #stage{position:relative;width:min(100vw,calc(100vh*16/9));aspect-ratio:16/9;background:#1a130c;box-shadow:0 0 40px rgba(212,114,48,.15)}
+  #c{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;display:block}
+  #hud{position:absolute;top:0;left:0;right:0;height:6%;min-height:28px;background:linear-gradient(180deg,rgba(20,15,10,.95),rgba(20,15,10,.6));border-bottom:1px solid #533921;display:flex;align-items:center;padding:0 16px;gap:28px;font-size:13px;z-index:5;pointer-events:none}
+  .res{color:#d4a84a;letter-spacing:1px}
+  .pop{color:#d4bf9a;letter-spacing:1px}
+  .clk{margin-left:auto;font-size:11px;color:#8c6a4a}
+  #cmd{position:absolute;bottom:0;left:0;right:0;height:22%;min-height:110px;background:linear-gradient(0deg,rgba(20,15,10,.96),rgba(20,15,10,.65));border-top:1px solid #533921;display:flex;z-index:5}
+  #portrait{width:16%;min-width:120px;max-width:170px;border-right:1px solid #533921;padding:10px 12px;display:flex;flex-direction:column;justify-content:flex-start}
+  #pname{font-size:13px;color:#d47230;letter-spacing:1px;margin-bottom:6px;min-height:16px;text-transform:uppercase}
+  .bar{height:5px;background:#1a130c;border:1px solid #533921;margin-bottom:3px;overflow:hidden}
+  .bar>div{height:100%;transition:width .12s linear}
+  .hp>div{background:#6ba84a}
+  .sh>div{background:#6ea5d4}
+  #pdesc{font-size:10px;color:#8c6a4a;margin-top:6px;line-height:1.35}
+  #actions{flex:1;padding:10px 14px;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
+  .btn{background:#2a1d14;border:1px solid #533921;color:#d4bf9a;font-family:inherit;font-size:10px;cursor:pointer;padding:6px 8px;width:92px;height:62px;text-align:center;line-height:1.3;letter-spacing:.5px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-transform:uppercase}
+  .btn:hover:not(:disabled){border-color:#d47230;color:#d47230}
+  .btn:disabled{opacity:.35;cursor:not-allowed}
+  .btn .ic{font-size:14px;margin-bottom:2px}
+  .btn .cost{color:#d4a84a;font-size:9px;margin-top:3px}
+  .btn .key{position:absolute;top:2px;right:4px;font-size:8px;color:#6b5540}
+  .btn{position:relative}
+  #mini{width:22%;min-width:140px;max-width:200px;border-left:1px solid #533921;padding:8px;display:flex;align-items:center;justify-content:center}
+  #mm{display:block;width:100%;max-width:170px;aspect-ratio:60/34;background:#0a0806;image-rendering:pixelated;cursor:crosshair;border:1px solid #533921}
+  #toast{position:absolute;top:50px;left:50%;transform:translateX(-50%);background:rgba(20,15,10,.92);border:1px solid #d47230;padding:8px 18px;color:#d47230;font-size:12px;z-index:7;opacity:0;transition:opacity .25s;pointer-events:none;letter-spacing:1px}
+  #toast.on{opacity:1}
+  #start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,8,6,.96);z-index:10;flex-direction:column;padding:24px}
+  #start.off{display:none}
+  .ti{font-size:48px;letter-spacing:10px;color:#d47230;text-shadow:0 0 30px rgba(212,114,48,.4);margin-bottom:6px}
+  .sub{font-size:14px;color:#8c6a4a;letter-spacing:4px;margin-bottom:22px}
+  .lede{color:#d4bf9a;max-width:520px;text-align:center;line-height:1.6;margin-bottom:24px;font-size:13px}
+  button.start{background:#8c3c24;color:#f5efd8;border:2px solid #d47230;padding:14px 48px;font-family:inherit;font-size:16px;letter-spacing:6px;cursor:pointer;text-transform:uppercase}
+  button.start:hover{background:#d47230;color:#1a130c}
+  .hint{font-size:10px;color:#6b5540;margin-top:28px;text-align:center;max-width:460px;line-height:1.8;letter-spacing:.5px}
+  .hint b{color:#8c6a4a}
+  #end{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,8,6,.96);z-index:11;flex-direction:column}
+  #end.on{display:flex}
+  #endt{font-size:56px;letter-spacing:14px;margin-bottom:8px;text-shadow:0 0 30px rgba(0,0,0,.6)}
+  #endt.win{color:#6ba84a;text-shadow:0 0 30px rgba(107,168,74,.4)}
+  #endt.lose{color:#d47230}
+  #ends{color:#8c6a4a;margin-bottom:32px;font-size:13px}
+</style>
+</head>
+<body>
+<div id="game"><div id="stage">
+  <canvas id="c" width="960" height="540"></canvas>
+  <div id="hud">
+    <div class="res">⚙ SCRAP <span id="scrap">150</span></div>
+    <div class="pop">◈ POP <span id="pop">0/0</span></div>
+    <div class="clk">RUSTFALL · T+<span id="clk">0:00</span></div>
+  </div>
+  <div id="cmd">
+    <div id="portrait">
+      <div id="pname">—</div>
+      <div class="bar hp"><div id="hpb" style="width:0%"></div></div>
+      <div class="bar sh"><div id="shb" style="width:0%"></div></div>
+      <div id="pdesc">Click a unit or building. Right-click to command.</div>
+    </div>
+    <div id="actions"></div>
+    <div id="mini"><canvas id="mm" width="240" height="136"></canvas></div>
+  </div>
+  <div id="toast"></div>
+  <div id="start">
+    <div class="ti">ABYSSAL FRONTS</div>
+    <div class="sub">RUSTFALL COLLECTIVE</div>
+    <div class="lede">You command a rusted outpost on the edge of the dust fields. The enemy HQ is somewhere in the fog — scout before you strike.</div>
+    <button class="start" onclick="begin()">BEGIN</button>
+    <div class="hint"><b>LEFT-CLICK</b> select · <b>LEFT-DRAG</b> box-select · <b>RIGHT-CLICK</b> move/attack<br>Pick HQ to build · 1 / 2 / 3 hotkeys optional · ESC clears</div>
+  </div>
+  <div id="end">
+    <div id="endt">—</div>
+    <div id="ends">—</div>
+    <button class="start" onclick="location.reload()">AGAIN</button>
+  </div>
+</div></div>
+<script>
+'use strict';
+const TILE=16, MAPW=60, MAPH=34;
+const WORLD_W=MAPW*TILE, WORLD_H=MAPH*TILE;
+const cvs=document.getElementById('c'), ctx=cvs.getContext('2d');
+const mm=document.getElementById('mm'), mctx=mm.getContext('2d');
+
+// ---- Specs ----
+const UNITS={
+  scout:{name:'Scout Bike',hp:45,shield:0,speed:3.2,sight:11,range:52,dmg:5,fireRate:2.4,cost:35,build:3,pop:1,radar:true,desc:'Fast recon. Radar sees through Mycelium carpet (future). Weak armour.'},
+  conscript:{name:'Conscript',hp:70,shield:0,speed:1.4,sight:7,range:62,dmg:9,fireRate:1.2,cost:50,build:5,pop:1,desc:'Standard rifleman. Cheap, massable, light armour.'},
+  halftrack:{name:'Half-Track',hp:200,shield:0,speed:2.0,sight:8,range:78,dmg:16,fireRate:0.9,cost:100,build:9,pop:2,desc:'Armoured carrier. Strong against infantry and buildings.'},
+};
+const BLD={
+  hq:{name:'Headquarters',hp:1600,w:3,h:3,color:'#8c3c24',produces:['scout'],popCap:6,desc:'Command centre. Builds Scout Bikes. Protect at all costs.'},
+  mine:{name:'Scrap Mine',hp:400,w:2,h:2,color:'#6a4830',cost:75,build:6,popCap:0,desc:'+2 scrap/sec per adjacent debris pile. Build near ◆ debris.'},
+  barracks:{name:'Barracks',hp:650,w:2,h:2,color:'#5a3a24',cost:150,build:10,produces:['conscript'],popCap:4,desc:'Trains Conscripts.'},
+  factory:{name:'Vehicle Factory',hp:900,w:3,h:2,color:'#4a3028',cost:250,build:14,produces:['halftrack'],popCap:4,desc:'Builds Half-Tracks. T2.'},
+};
+
+// ---- State ----
+let S;
+function reset(){
+  S={
+    t:0,run:false,over:null,
+    fog:new Uint8Array(MAPW*MAPH), // 0=unseen 1=explored 2=visible
+    seen:new Array(MAPW*MAPH).fill(null),
+    debris:[], units:[], buildings:[], shots:[], fx:[],
+    player:{scrap:150,pop:0,popCap:0,color:'#d47230',id:'p'},
+    enemy:{scrap:150,pop:0,popCap:0,color:'#6ea5d4',id:'e'},
+    ai:{nextWave:120,waveNo:0,builtMine:false,builtBar:false,builtFact:false,scoutSent:false,knownBase:null,retreatUntil:0},
+    sel:[],selecting:null,buildMode:null,mouse:{x:0,y:0},
+    nextId:1,
+    pings:[],
+    alerts:[],
+  };
+  const p={tx:4,ty:4}, e={tx:MAPW-7,ty:MAPH-7};
+  S.pStart=p; S.eStart=e;
+  // Debris: 2 near each base, 2 mid
+  const seedRng=mulberry32(1337);
+  clusterDebris(p.tx+3, p.ty+5, 4, 3, seedRng);
+  clusterDebris(e.tx-1, e.ty-2, 4, 3, seedRng);
+  clusterDebris(MAPW/2-2, MAPH/2-2, 3, 5, seedRng);
+  clusterDebris(MAPW/2+3, MAPH/2+2, 3, 5, seedRng);
+  // Bases
+  place(p.tx, p.ty, 'hq', S.player, {instant:true});
+  place(e.tx, e.ty, 'hq', S.enemy, {instant:true});
+  spawn('scout',(p.tx+1.5)*TILE,(p.ty+4)*TILE,S.player);
+  spawn('scout',(p.tx+2.5)*TILE,(p.ty+4)*TILE,S.player);
+  spawn('conscript',(p.tx+0.5)*TILE,(p.ty+4)*TILE,S.player);
+  spawn('scout',(e.tx+1.5)*TILE,(e.ty-1)*TILE,S.enemy);
+  spawn('scout',(e.tx+2.5)*TILE,(e.ty-1)*TILE,S.enemy);
+  spawn('conscript',(e.tx+0.5)*TILE,(e.ty-1)*TILE,S.enemy);
+}
+function mulberry32(a){return function(){let t=a+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;}}
+function clusterDebris(cx,cy,n,spread,rng){
+  for(let i=0;i<n;i++){
+    const x=Math.round(cx+(rng()-0.5)*spread*2);
+    const y=Math.round(cy+(rng()-0.5)*spread*2);
+    if(x>1&&x<MAPW-2&&y>1&&y<MAPH-2 && !S.debris.find(d=>d.x===x&&d.y===y)){
+      S.debris.push({x,y,amt:360,max:360});
+    }
+  }
+}
+
+function place(tx,ty,type,owner,opts){
+  opts=opts||{};
+  const spec=BLD[type];
+  const b={id:S.nextId++,kind:'bld',type,owner,tx,ty,w:spec.w,h:spec.h,
+    x:(tx+spec.w/2)*TILE,y:(ty+spec.h/2)*TILE,
+    hp:spec.hp,hpMax:spec.hp,queue:[],prod:null,
+    building:opts.instant?null:{rem:spec.build||0,tot:spec.build||0},
+    lastHit:-99};
+  S.buildings.push(b);
+  if(opts.instant) owner.popCap += spec.popCap||0;
+  return b;
+}
+function spawn(type,x,y,owner){
+  const s=UNITS[type];
+  const u={id:S.nextId++,kind:'unit',type,owner,x,y,
+    hp:s.hp,hpMax:s.hp,shield:s.shield||0,shieldMax:s.shield||0,
+    orders:[],dir:0,cd:0,lastHit:-99,standGround:false};
+  S.units.push(u);
+  owner.pop += s.pop;
+  return u;
+}
+
+// ---- Fog ----
+function updateFog(){
+  for(let i=0;i<S.fog.length;i++) if(S.fog[i]===2) S.fog[i]=1;
+  for(const u of S.units) if(u.owner===S.player) revealC(u.x/TILE, u.y/TILE, UNITS[u.type].sight);
+  for(const b of S.buildings) if(b.owner===S.player){
+    revealC(b.tx+b.w/2, b.ty+b.h/2, 4+Math.max(b.w,b.h));
+  }
+  // Snapshot enemy buildings currently seen
+  for(const b of S.buildings){
+    if(b.owner===S.player) continue;
+    const vis=S.fog[idx(Math.floor(b.x/TILE), Math.floor(b.y/TILE))];
+    if(vis===2){
+      S.seen[idx(b.tx,b.ty)]={type:b.type,tx:b.tx,ty:b.ty,w:b.w,h:b.h};
+      // Mark position known to player for minimap
+      if(!S.ai.knownBase && b.type==='hq') S.ai.knownBase={tx:b.tx,ty:b.ty};
+    }
+  }
+  // Clear stale seen for buildings that no longer exist
+  for(let i=0;i<S.seen.length;i++){
+    const s=S.seen[i]; if(!s) continue;
+    const stillThere=S.buildings.find(b=>b.tx===s.tx&&b.ty===s.ty&&b.type===s.type);
+    if(!stillThere) S.seen[i]=null;
+  }
+}
+function idx(x,y){return y*MAPW+x}
+function revealC(tcx,tcy,r){
+  const r2=r*r;
+  const x0=Math.max(0,Math.floor(tcx-r)), x1=Math.min(MAPW-1,Math.ceil(tcx+r));
+  const y0=Math.max(0,Math.floor(tcy-r)), y1=Math.min(MAPH-1,Math.ceil(tcy+r));
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+    const dx=x+0.5-tcx, dy=y+0.5-tcy;
+    if(dx*dx+dy*dy<r2) S.fog[idx(x,y)]=2;
+  }
+}
+function visAt(tx,ty){
+  if(tx<0||tx>=MAPW||ty<0||ty>=MAPH) return 0;
+  return S.fog[idx(tx,ty)];
+}
+function entVis(e){
+  if(e.owner===S.player) return true;
+  return visAt(Math.floor(e.x/TILE), Math.floor(e.y/TILE))===2;
+}
+
+// ---- Logic ----
+function update(dt){
+  S.t += dt;
+  updateFog();
+  // Mining
+  for(const b of S.buildings){
+    if(b.type!=='mine'||b.building) continue;
+    for(const d of S.debris){
+      if(d.amt<=0) continue;
+      const dx=d.x-(b.tx+0.5), dy=d.y-(b.ty+0.5);
+      if(Math.abs(dx)<=2.5 && Math.abs(dy)<=2.5){
+        const r=2*dt; const take=Math.min(r,d.amt);
+        d.amt-=take; b.owner.scrap += take;
+      }
+    }
+  }
+  // Buildings
+  for(const b of S.buildings){
+    if(b.building){
+      b.building.rem -= dt;
+      if(b.building.rem<=0){ b.building=null; b.owner.popCap += BLD[b.type].popCap||0; }
+      continue;
+    }
+    if(b.queue.length>0){
+      if(!b.prod) b.prod={kind:b.queue[0], rem:UNITS[b.queue[0]].build, tot:UNITS[b.queue[0]].build};
+      b.prod.rem -= dt;
+      if(b.prod.rem<=0){
+        // spawn at building edge, with slight offset so they don't stack
+        const spec=UNITS[b.prod.kind];
+        const angle=Math.random()*Math.PI*2;
+        const rx=(b.tx+b.w)*TILE + 4 + Math.cos(angle)*2;
+        const ry=(b.ty+b.h/2)*TILE + Math.sin(angle)*8;
+        if(b.owner.pop+spec.pop <= b.owner.popCap){
+          spawn(b.prod.kind, rx, ry, b.owner);
+          b.queue.shift(); b.prod=null;
+        } else {
+          // stall if pop cap; keep prod completed, refund if cancelled (just stall)
+          b.prod.rem=0.1;
+        }
+      }
+    }
+  }
+  // Units
+  for(const u of S.units){
+    if(u.hp<=0) continue;
+    const spec=UNITS[u.type];
+    if(u.shieldMax>0 && S.t-u.lastHit>5){
+      u.shield=Math.min(u.shieldMax, u.shield + u.shieldMax*0.2*dt);
+    }
+    if(u.cd>0) u.cd -= dt;
+    // Auto-acquire target when idle or on attackmove
+    const order=u.orders[0];
+    if(!order || order.kind==='attackmove' || order.kind==='move'){
+      const tgt=findTarget(u, spec.range*1.25);
+      if(tgt && (!order || order.kind==='attackmove' || (order.kind==='move' && dist(u,tgt) < spec.range))){
+        u.orders.unshift({kind:'attack',target:tgt,sticky:order&&order.kind==='attackmove'});
+      }
+    }
+    const cur=u.orders[0];
+    if(!cur) continue;
+    if(cur.kind==='move'){
+      moveTo(u, cur.x, cur.y, spec.speed, dt);
+      if(dist(u,cur)<10) u.orders.shift();
+    } else if(cur.kind==='attackmove'){
+      moveTo(u, cur.x, cur.y, spec.speed, dt);
+      if(dist(u,cur)<10) u.orders.shift();
+    } else if(cur.kind==='attack'){
+      const t=cur.target;
+      if(!t || t.hp<=0 || !inWorld(t)){ u.orders.shift(); continue; }
+      // Lost sight? if sticky attack-move, break off
+      if(!entVis(t) && !cur.locked){ u.orders.shift(); continue; }
+      const d=dist(u,t);
+      if(d<=spec.range){
+        if(u.cd<=0){ fire(u,t,spec); u.cd=1/spec.fireRate; }
+      } else {
+        moveTo(u, t.x, t.y, spec.speed, dt);
+      }
+    }
+  }
+  // Dead
+  for(let i=S.units.length-1;i>=0;i--){
+    const u=S.units[i]; if(u.hp<=0){
+      u.owner.pop -= UNITS[u.type].pop;
+      fx(u.x,u.y,'boom');
+      S.units.splice(i,1);
+      const si=S.sel.indexOf(u); if(si>=0) S.sel.splice(si,1);
+    }
+  }
+  for(let i=S.buildings.length-1;i>=0;i--){
+    const b=S.buildings[i]; if(b.hp<=0){
+      b.owner.popCap -= BLD[b.type].popCap||0;
+      // alert on player loss
+      if(b.owner===S.player){ toast(`${BLD[b.type].name.toUpperCase()} LOST`); }
+      fx(b.x,b.y,'bigboom');
+      S.buildings.splice(i,1);
+      const si=S.sel.indexOf(b); if(si>=0) S.sel.splice(si,1);
+      // Clear seen if enemy building destroyed
+      for(let j=0;j<S.seen.length;j++) if(S.seen[j]&&S.seen[j].tx===b.tx&&S.seen[j].ty===b.ty) S.seen[j]=null;
+    }
+  }
+  // Shots
+  for(let i=S.shots.length-1;i>=0;i--){
+    const p=S.shots[i];
+    const dx=p.tx-p.x, dy=p.ty-p.y, d=Math.hypot(dx,dy);
+    const step=p.speed*dt*60;
+    if(d<step || p.life>3){
+      if(p.target && p.target.hp>0) damage(p.target, p.dmg, p.owner);
+      fx(p.tx,p.ty,'hit');
+      S.shots.splice(i,1); continue;
+    }
+    p.x += dx/d*step; p.y += dy/d*step; p.life += dt;
+    // track target
+    if(p.target && p.target.hp>0){ p.tx=p.target.x; p.ty=p.target.y; }
+  }
+  // Effects
+  for(let i=S.fx.length-1;i>=0;i--){
+    S.fx[i].life += dt;
+    if(S.fx[i].life>S.fx[i].max) S.fx.splice(i,1);
+  }
+  // Attack pings (fade)
+  for(let i=S.alerts.length-1;i>=0;i--){
+    S.alerts[i].life += dt;
+    if(S.alerts[i].life > 6) S.alerts.splice(i,1);
+  }
+  updateAI(dt);
+  checkEnd();
+}
+
+function inWorld(e){ return S.units.includes(e) || S.buildings.includes(e); }
+function moveTo(u,tx,ty,spd,dt){
+  const dx=tx-u.x, dy=ty-u.y, d=Math.hypot(dx,dy);
+  if(d<0.1) return;
+  u.x += dx/d*spd*dt*30;
+  u.y += dy/d*spd*dt*30;
+  u.x=Math.max(4,Math.min(WORLD_W-4,u.x));
+  u.y=Math.max(4,Math.min(WORLD_H-4,u.y));
+  u.dir=Math.atan2(dy,dx);
+}
+function dist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+function findTarget(u,range){
+  let best=null, bestD=range;
+  const mine=u.owner;
+  for(const e of S.units){
+    if(e.owner===mine) continue;
+    if(!entVis(e)) continue;
+    const d=dist(u,e);
+    if(d<bestD){ bestD=d; best=e; }
+  }
+  for(const b of S.buildings){
+    if(b.owner===mine) continue;
+    if(!entVis(b)) continue;
+    const d=dist(u,b);
+    if(d<bestD){ bestD=d; best=b; }
+  }
+  return best;
+}
+function fire(att,tgt,spec){
+  S.shots.push({x:att.x,y:att.y,tx:tgt.x,ty:tgt.y,target:tgt,dmg:spec.dmg,speed:9,life:0,owner:att.owner});
+}
+function damage(t, amt, src){
+  t.lastHit=S.t;
+  if(t.shield>0){ const a=Math.min(t.shield,amt); t.shield-=a; amt-=a; }
+  t.hp -= amt;
+  // Alert on player-owned under attack
+  if(t.owner===S.player){
+    S.alerts.push({x:t.x,y:t.y,life:0});
+  }
+}
+function fx(x,y,kind){
+  const m = kind==='bigboom'?0.9: kind==='boom'?0.5: kind==='hit'?0.2: kind==='ping'?0.4: 0.3;
+  S.fx.push({x,y,kind,life:0,max:m});
+}
+
+// ---- AI ----
+function updateAI(dt){
+  const A=S.ai, E=S.enemy;
+  const hq=S.buildings.find(b=>b.owner===E&&b.type==='hq');
+  if(!hq) return;
+
+  // Economy: mine first
+  if(!A.builtMine && E.scrap>=75){
+    if(aiBuild('mine', hq)){ A.builtMine=true; }
+  }
+  // Barracks
+  if(A.builtMine && !A.builtBar && S.t>25 && E.scrap>=150){
+    if(aiBuild('barracks', hq)){ A.builtBar=true; }
+  }
+  // Factory
+  if(A.builtBar && !A.builtFact && S.t>80 && E.scrap>=250){
+    if(aiBuild('factory', hq)){ A.builtFact=true; }
+  }
+  // Second mine if first debris running low
+  if(A.builtMine && S.t>60 && !A.builtMine2){
+    const myMines = S.buildings.filter(b=>b.owner===E&&b.type==='mine');
+    const dLeft = S.debris.reduce((s,d)=>s+d.amt,0);
+    if(myMines.length<2 && dLeft>400 && E.scrap>=100){
+      if(aiBuild('mine', hq)){ A.builtMine2=true; }
+    }
+  }
+  // Queue units in idle production buildings
+  for(const b of S.buildings){
+    if(b.owner!==E||b.building||b.queue.length>0) continue;
+    const spec=BLD[b.type];
+    if(!spec.produces) continue;
+    const next=spec.produces[0];
+    const uspec=UNITS[next];
+    if(E.scrap>=uspec.cost && E.pop + uspec.pop <= E.popCap){
+      b.queue.push(next); E.scrap -= uspec.cost;
+    }
+  }
+  // Scout toward player early
+  if(!A.scoutSent && S.t>20){
+    const sc=S.units.find(u=>u.owner===E&&u.type==='scout'&&(!u.orders.length));
+    if(sc){
+      const p=S.pStart;
+      sc.orders=[{kind:'attackmove',x:(p.tx+2)*TILE,y:(p.ty+2)*TILE}];
+      A.scoutSent=true;
+    }
+  }
+  // Attack wave
+  if(S.t > A.nextWave){
+    const army=S.units.filter(u=>u.owner===E && (!u.orders.length || u.orders[0].kind==='attack'));
+    const combat=army.filter(u=>u.type!=='scout');
+    const need = A.waveNo===0 ? 4 : (A.waveNo===1 ? 6 : 8);
+    if(combat.length>=need){
+      const p=S.pStart;
+      for(const u of combat){
+        u.orders=[{kind:'attackmove', x:(p.tx+1+Math.random()*2)*TILE, y:(p.ty+1+Math.random()*2)*TILE, locked:true}];
+      }
+      A.nextWave = S.t + 75 + Math.random()*20;
+      A.waveNo++;
+    } else {
+      // wait more
+      A.nextWave = S.t + 10;
+    }
+  }
+}
+function aiBuild(type, hq){
+  const spec=BLD[type];
+  const cost=spec.cost||0;
+  if(S.enemy.scrap<cost) return false;
+  // Pick spot near hq (or near debris for mine)
+  const candidates=[];
+  if(type==='mine'){
+    for(const d of S.debris){
+      if(d.amt<100) continue;
+      for(let dx=-2;dx<=1;dx++) for(let dy=-2;dy<=1;dy++){
+        candidates.push({tx:d.x+dx, ty:d.y+dy});
+      }
+    }
+  } else {
+    for(let r=4;r<=9;r++){
+      for(let a=0;a<16;a++){
+        const an=(a/16)*Math.PI*2;
+        candidates.push({tx:Math.round(hq.tx+Math.cos(an)*r), ty:Math.round(hq.ty+Math.sin(an)*r)});
+      }
+    }
+  }
+  for(const c of candidates){
+    if(canPlace(type,c.tx,c.ty,S.enemy)){
+      S.enemy.scrap -= cost;
+      place(c.tx,c.ty,type,S.enemy,{instant:false});
+      return true;
+    }
+  }
+  return false;
+}
+function canPlace(type,tx,ty,owner){
+  const spec=BLD[type];
+  if(tx<1||ty<1||tx+spec.w>MAPW-1||ty+spec.h>MAPH-1) return false;
+  for(const b of S.buildings){
+    if(tx<b.tx+b.w && tx+spec.w>b.tx && ty<b.ty+b.h && ty+spec.h>b.ty) return false;
+  }
+  // No overlap with debris tiles
+  for(const d of S.debris){
+    if(d.amt<=0) continue;
+    if(d.x>=tx && d.x<tx+spec.w && d.y>=ty && d.y<ty+spec.h) return false;
+  }
+  if(type==='mine'){
+    let near=false;
+    for(const d of S.debris){
+      if(d.amt<=0) continue;
+      if(Math.abs(d.x-(tx+0.5))<=2.5 && Math.abs(d.y-(ty+0.5))<=2.5){ near=true; break; }
+    }
+    if(!near) return false;
+  }
+  // Player can only build on explored tiles
+  if(owner===S.player){
+    for(let dy=0;dy<spec.h;dy++) for(let dx=0;dx<spec.w;dx++){
+      if(visAt(tx+dx,ty+dy)===0) return false;
+    }
+  }
+  return true;
+}
+
+function checkEnd(){
+  if(S.over) return;
+  const pHQ=S.buildings.find(b=>b.owner===S.player&&b.type==='hq');
+  const eHQ=S.buildings.find(b=>b.owner===S.enemy&&b.type==='hq');
+  if(!eHQ) end('win');
+  else if(!pHQ) end('lose');
+}
+function end(r){
+  S.over=r; S.run=false;
+  const el=document.getElementById('end'), t=document.getElementById('endt'), s=document.getElementById('ends');
+  if(r==='win'){ t.textContent='VICTORY'; t.className='win'; s.textContent='Enemy HQ destroyed. The Rustfall Collective holds the dust fields.'; }
+  else { t.textContent='DEFEAT'; t.className='lose'; s.textContent='HQ lost. The Collective crumbles.'; }
+  el.classList.add('on');
+}
+
+// ---- Render ----
+function render(){
+  ctx.imageSmoothingEnabled=false;
+  ctx.fillStyle='#1a130c'; ctx.fillRect(0,0,WORLD_W,WORLD_H);
+  // Terrain tiles
+  for(let y=0;y<MAPH;y++) for(let x=0;x<MAPW;x++){
+    const v=S.fog[idx(x,y)];
+    if(v===0) continue;
+    ctx.fillStyle=((x+y)&1)?'#1f1510':'#2a1d14';
+    ctx.fillRect(x*TILE, y*TILE, TILE, TILE);
+    const h=((x*37+y*73)%17);
+    if(h<2){ ctx.fillStyle='#4a2b1c'; ctx.fillRect(x*TILE+3+h, y*TILE+5, 2, 2); }
+  }
+  // Debris
+  for(const d of S.debris){
+    if(d.amt<=0 || visAt(d.x,d.y)===0) continue;
+    const px=d.x*TILE+TILE/2, py=d.y*TILE+TILE/2;
+    const sz=3+d.amt/d.max*4;
+    ctx.save(); ctx.translate(px,py);
+    ctx.fillStyle='#d4a84a';
+    ctx.beginPath();
+    for(let i=0;i<5;i++){
+      const a=(i/5)*Math.PI*2-Math.PI/2;
+      const r=i%2===0?sz:sz*0.5;
+      const xx=Math.cos(a)*r, yy=Math.sin(a)*r;
+      if(i===0) ctx.moveTo(xx,yy); else ctx.lineTo(xx,yy);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle='#6b4a24'; ctx.lineWidth=0.8; ctx.stroke();
+    ctx.restore();
+  }
+  // Last-seen snapshots in explored (not visible) tiles
+  for(let i=0;i<S.seen.length;i++){
+    const s=S.seen[i]; if(!s) continue;
+    const cvx=s.tx+Math.floor(s.w/2), cvy=s.ty+Math.floor(s.h/2);
+    if(visAt(cvx,cvy)!==1) continue;
+    drawBldGhost(s);
+  }
+  // Buildings
+  for(const b of S.buildings){ if(entVis(b)) drawBld(b); }
+  // Units
+  for(const u of S.units){ if(entVis(u)) drawUnit(u); }
+  // Shots
+  ctx.lineWidth=1.5;
+  for(const p of S.shots){
+    const dx=p.tx-p.x, dy=p.ty-p.y; const d=Math.hypot(dx,dy)||1;
+    ctx.strokeStyle='#d4a84a';
+    ctx.beginPath();
+    ctx.moveTo(p.x,p.y);
+    ctx.lineTo(p.x+dx/d*5, p.y+dy/d*5);
+    ctx.stroke();
+  }
+  // FX
+  for(const e of S.fx){
+    const t=e.life/e.max;
+    if(e.kind==='boom'){
+      ctx.strokeStyle=`rgba(212,114,48,${1-t})`; ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.arc(e.x,e.y,3+t*10,0,Math.PI*2); ctx.stroke();
+    } else if(e.kind==='bigboom'){
+      ctx.fillStyle=`rgba(245,174,74,${0.45-0.45*t})`;
+      ctx.beginPath(); ctx.arc(e.x,e.y,4+t*32,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle=`rgba(212,114,48,${1-t})`; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.arc(e.x,e.y,8+t*34,0,Math.PI*2); ctx.stroke();
+    } else if(e.kind==='hit'){
+      ctx.fillStyle=`rgba(245,174,74,${1-t})`;
+      ctx.beginPath(); ctx.arc(e.x,e.y,2+t*3,0,Math.PI*2); ctx.fill();
+    } else if(e.kind==='ping'){
+      ctx.strokeStyle=`rgba(107,168,74,${1-t})`; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.arc(e.x,e.y,4+t*12,0,Math.PI*2); ctx.stroke();
+    }
+  }
+  // Selection box
+  if(S.selecting){
+    const s=S.selecting;
+    const x=Math.min(s.sx,s.ex), y=Math.min(s.sy,s.ey);
+    const w=Math.abs(s.ex-s.sx), h=Math.abs(s.ey-s.sy);
+    ctx.strokeStyle='#6ba84a'; ctx.lineWidth=1; ctx.setLineDash([3,3]);
+    ctx.strokeRect(x,y,w,h); ctx.setLineDash([]);
+  }
+  // Build ghost
+  if(S.buildMode){
+    const bs=BLD[S.buildMode];
+    const tx=Math.floor(S.mouse.x/TILE), ty=Math.floor(S.mouse.y/TILE);
+    const ok=canPlace(S.buildMode,tx,ty,S.player) && S.player.scrap>=(bs.cost||0);
+    ctx.fillStyle=ok?'rgba(107,168,74,0.25)':'rgba(212,114,48,0.25)';
+    ctx.strokeStyle=ok?'#6ba84a':'#d47230'; ctx.lineWidth=1.5;
+    ctx.fillRect(tx*TILE, ty*TILE, bs.w*TILE, bs.h*TILE);
+    ctx.strokeRect(tx*TILE+0.5, ty*TILE+0.5, bs.w*TILE-1, bs.h*TILE-1);
+  }
+  // Fog overlay (per tile)
+  for(let y=0;y<MAPH;y++) for(let x=0;x<MAPW;x++){
+    const v=S.fog[idx(x,y)];
+    if(v===0){ ctx.fillStyle='#0a0806'; ctx.fillRect(x*TILE,y*TILE,TILE,TILE); }
+    else if(v===1){ ctx.fillStyle='rgba(10,8,6,0.55)'; ctx.fillRect(x*TILE,y*TILE,TILE,TILE); }
+  }
+  drawMinimap();
+}
+function drawBld(b){
+  const spec=BLD[b.type];
+  const x=b.tx*TILE, y=b.ty*TILE, w=b.w*TILE, h=b.h*TILE;
+  ctx.fillStyle=spec.color; ctx.fillRect(x+1,y+1,w-2,h-2);
+  // owner stripe
+  ctx.fillStyle=b.owner.color; ctx.fillRect(x+2,y+2,w-4,2);
+  // detail
+  if(b.type==='hq'){
+    ctx.fillStyle='#1a130c'; ctx.fillRect(x+w/2-4,y+h/2-4,8,8);
+    ctx.fillStyle=b.owner.color; ctx.fillRect(x+w/2-2,y+h/2-2,4,4);
+    // corner rivets
+    ctx.fillStyle='#2a1d14'; ctx.fillRect(x+3,y+h-6,2,2); ctx.fillRect(x+w-5,y+h-6,2,2);
+  } else if(b.type==='mine'){
+    ctx.fillStyle='#d4a84a'; ctx.fillRect(x+w/2-2,y+h/2-1,4,2);
+    ctx.fillStyle='#1a130c'; ctx.fillRect(x+4,y+h-5,2,3); ctx.fillRect(x+w-6,y+h-5,2,3);
+  } else if(b.type==='barracks'){
+    ctx.fillStyle='#1a130c'; ctx.fillRect(x+3,y+h/2,w-6,2);
+    ctx.fillStyle='#d4a84a'; ctx.fillRect(x+w/2-1,y+3,2,2);
+  } else if(b.type==='factory'){
+    ctx.fillStyle='#1a130c'; ctx.fillRect(x+3,y+h-5,w-6,2);
+    ctx.fillStyle='#2a1d14'; ctx.fillRect(x+w/2-6,y+3,12,3);
+  }
+  // Construction
+  if(b.building){
+    const prog=1-b.building.rem/b.building.tot;
+    ctx.fillStyle='rgba(10,8,6,0.55)';
+    ctx.fillRect(x, y+h*prog, w, h*(1-prog));
+    ctx.strokeStyle='#d4a84a'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+w,y+h); ctx.moveTo(x+w,y); ctx.lineTo(x,y+h); ctx.stroke();
+  }
+  // HP bar
+  const hpR=b.hp/b.hpMax;
+  if(hpR<1){
+    ctx.fillStyle='#1a130c'; ctx.fillRect(x,y-4,w,3);
+    ctx.fillStyle=hpR>0.5?'#6ba84a':hpR>0.25?'#d4a84a':'#d47230';
+    ctx.fillRect(x,y-4,w*hpR,3);
+  }
+  if(S.sel.includes(b)){
+    ctx.strokeStyle='#6ba84a'; ctx.lineWidth=1; ctx.strokeRect(x-1.5,y-1.5,w+3,h+3);
+  }
+  // Production bar
+  if(b.prod){
+    const pr=1-b.prod.rem/b.prod.tot;
+    ctx.fillStyle='#1a130c'; ctx.fillRect(x,y+h+1,w,3);
+    ctx.fillStyle='#d4a84a'; ctx.fillRect(x,y+h+1,w*pr,3);
+  }
+}
+function drawBldGhost(s){
+  const x=s.tx*TILE, y=s.ty*TILE, w=s.w*TILE, h=s.h*TILE;
+  ctx.fillStyle='rgba(90,60,40,0.45)'; ctx.fillRect(x+1,y+1,w-2,h-2);
+  ctx.strokeStyle='rgba(140,90,60,0.6)'; ctx.lineWidth=1; ctx.strokeRect(x+1,y+1,w-2,h-2);
+}
+function drawUnit(u){
+  const x=u.x, y=u.y;
+  ctx.fillStyle='rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.ellipse(x,y+4,6,2.5,0,0,Math.PI*2); ctx.fill();
+  if(u.type==='scout'){
+    ctx.save(); ctx.translate(x,y); ctx.rotate(u.dir);
+    ctx.fillStyle=u.owner.color; ctx.fillRect(-5,-3,10,6);
+    ctx.fillStyle='#1a130c'; ctx.fillRect(2,-1,4,2);
+    ctx.fillStyle='#d4a84a'; ctx.fillRect(-4,-1,2,2);
+    ctx.restore();
+  } else if(u.type==='conscript'){
+    ctx.fillStyle=u.owner.color; ctx.fillRect(x-3,y-3,6,6);
+    ctx.fillStyle='#d4bf9a'; ctx.fillRect(x-1,y-4,2,2);
+    ctx.fillStyle='#1a130c'; ctx.fillRect(x-1,y+2,2,1);
+  } else if(u.type==='halftrack'){
+    ctx.save(); ctx.translate(x,y); ctx.rotate(u.dir);
+    ctx.fillStyle='#4a3028'; ctx.fillRect(-8,-5,16,10);
+    ctx.fillStyle=u.owner.color; ctx.fillRect(-7,-4,14,2);
+    ctx.fillStyle='#1a130c'; ctx.fillRect(-8,4,16,2); ctx.fillRect(-8,-6,16,2);
+    ctx.fillStyle='#d4a84a'; ctx.fillRect(2,-1,6,2);
+    ctx.restore();
+  }
+  const hpR=u.hp/u.hpMax;
+  if(hpR<1 || S.sel.includes(u)){
+    const w=14;
+    ctx.fillStyle='#1a130c'; ctx.fillRect(x-w/2,y-9,w,2);
+    ctx.fillStyle=hpR>0.5?'#6ba84a':hpR>0.25?'#d4a84a':'#d47230';
+    ctx.fillRect(x-w/2,y-9,w*hpR,2);
+  }
+  if(S.sel.includes(u)){
+    ctx.strokeStyle='#6ba84a'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.arc(x,y,8,0,Math.PI*2); ctx.stroke();
+  }
+}
+function drawMinimap(){
+  mctx.imageSmoothingEnabled=false;
+  mctx.fillStyle='#0a0806'; mctx.fillRect(0,0,mm.width,mm.height);
+  const sx=mm.width/MAPW, sy=mm.height/MAPH;
+  for(let y=0;y<MAPH;y++) for(let x=0;x<MAPW;x++){
+    const v=S.fog[idx(x,y)];
+    if(v===0) continue;
+    mctx.fillStyle=v===2?'#3a2814':'#1a130c';
+    mctx.fillRect(x*sx, y*sy, Math.ceil(sx), Math.ceil(sy));
+  }
+  for(const d of S.debris){
+    if(d.amt<=0||visAt(d.x,d.y)===0) continue;
+    mctx.fillStyle='#d4a84a';
+    mctx.fillRect(d.x*sx,d.y*sy,Math.ceil(sx),Math.ceil(sy));
+  }
+  for(const b of S.buildings){
+    const vis=entVis(b);
+    if(!vis){
+      const snap=S.seen[idx(b.tx,b.ty)];
+      if(!snap) continue;
+      mctx.fillStyle='rgba(110,165,212,0.5)';
+      mctx.fillRect(b.tx*sx,b.ty*sy,b.w*sx,b.h*sy);
+      continue;
+    }
+    mctx.fillStyle=b.owner.color;
+    mctx.fillRect(b.tx*sx,b.ty*sy,b.w*sx,b.h*sy);
+  }
+  for(const u of S.units){
+    if(!entVis(u)) continue;
+    mctx.fillStyle=u.owner.color;
+    mctx.fillRect(Math.floor(u.x/TILE)*sx,Math.floor(u.y/TILE)*sy,Math.ceil(sx),Math.ceil(sy));
+  }
+  // Attack pings
+  for(const a of S.alerts){
+    const t=a.life/6;
+    mctx.strokeStyle=`rgba(212,114,48,${1-t})`;
+    mctx.lineWidth=1;
+    mctx.beginPath();
+    mctx.arc((a.x/TILE)*sx,(a.y/TILE)*sy, 2+t*8, 0, Math.PI*2);
+    mctx.stroke();
+  }
+}
+
+// ---- Input ----
+function screenToWorld(e){
+  const rect=cvs.getBoundingClientRect();
+  const sx=cvs.width/rect.width, sy=cvs.height/rect.height;
+  return {x:(e.clientX-rect.left)*sx, y:(e.clientY-rect.top)*sy};
+}
+cvs.addEventListener('mousedown',(e)=>{
+  if(!S.run) return;
+  const {x,y}=screenToWorld(e);
+  if(e.button===0){
+    if(S.buildMode){
+      const tx=Math.floor(x/TILE), ty=Math.floor(y/TILE);
+      const bs=BLD[S.buildMode];
+      if(S.player.scrap<(bs.cost||0)){ toast('NOT ENOUGH SCRAP'); return; }
+      if(!canPlace(S.buildMode,tx,ty,S.player)){ toast('CANNOT BUILD HERE'); return; }
+      S.player.scrap -= bs.cost||0;
+      place(tx,ty,S.buildMode,S.player,{instant:false});
+      if(!e.shiftKey) S.buildMode=null;
+      return;
+    }
+    S.selecting={sx:x,sy:y,ex:x,ey:y};
+  } else if(e.button===2){
+    rightCmd(x,y,e.shiftKey);
+  }
+});
+cvs.addEventListener('mousemove',(e)=>{
+  const {x,y}=screenToWorld(e);
+  S.mouse.x=x; S.mouse.y=y;
+  if(S.selecting){ S.selecting.ex=x; S.selecting.ey=y; }
+});
+cvs.addEventListener('mouseup',(e)=>{
+  if(!S.run) return;
+  if(e.button===0 && S.selecting){
+    const s=S.selecting;
+    const dx=Math.abs(s.ex-s.sx), dy=Math.abs(s.ey-s.sy);
+    if(dx<5&&dy<5){
+      const en=entityAt(s.sx,s.sy);
+      S.sel = (en && en.owner===S.player) ? [en] : [];
+    } else {
+      const x1=Math.min(s.sx,s.ex), y1=Math.min(s.sy,s.ey);
+      const x2=Math.max(s.sx,s.ex), y2=Math.max(s.sy,s.ey);
+      const inBox=S.units.filter(u=>u.owner===S.player && u.x>=x1&&u.x<=x2&&u.y>=y1&&u.y<=y2);
+      S.sel = inBox;
+    }
+    S.selecting=null;
+    refreshCmd();
+  }
+});
+cvs.addEventListener('contextmenu',(e)=>e.preventDefault());
+window.addEventListener('keydown',(e)=>{
+  if(!S.run) return;
+  if(e.key==='Escape'){ S.sel=[]; S.buildMode=null; refreshCmd(); return; }
+  // Hotkeys on current actions
+  const map={'1':0,'2':1,'3':2,'4':3};
+  const i=map[e.key];
+  if(i!=null){
+    const btns=document.querySelectorAll('#actions .btn');
+    if(btns[i]&&!btns[i].disabled) btns[i].click();
+  }
+});
+
+// Minimap click → scroll camera (small map, so just select-at)
+mm.addEventListener('mousedown',(e)=>{
+  if(!S.run) return;
+  // No camera; just acknowledge
+  // Could be used to issue attack-move to minimap point (nice feature for MVP):
+  const rect=mm.getBoundingClientRect();
+  const mx=(e.clientX-rect.left)/rect.width*MAPW*TILE;
+  const my=(e.clientY-rect.top)/rect.height*MAPH*TILE;
+  if(e.button===2 && S.sel.some(s=>s.kind==='unit')){
+    rightCmd(mx,my,e.shiftKey);
+    e.preventDefault();
+  }
+});
+mm.addEventListener('contextmenu',(e)=>e.preventDefault());
+
+function entityAt(x,y){
+  for(const u of S.units){
+    if(!entVis(u)) continue;
+    if(Math.hypot(u.x-x,u.y-y)<8) return u;
+  }
+  for(const b of S.buildings){
+    if(!entVis(b)) continue;
+    if(x>=b.tx*TILE&&x<(b.tx+b.w)*TILE&&y>=b.ty*TILE&&y<(b.ty+b.h)*TILE) return b;
+  }
+  return null;
+}
+
+function rightCmd(x,y,append){
+  const units=S.sel.filter(s=>s.kind==='unit'&&s.owner===S.player);
+  if(!units.length) return;
+  const en=entityAt(x,y);
+  let order;
+  if(en && en.owner!==S.player){
+    order={kind:'attack',target:en,locked:true};
+  } else if(en && en.owner===S.player){
+    order={kind:'move',x:en.x,y:en.y};
+  } else {
+    // If click is in unexplored fog → still move (gives player agency to explore)
+    order={kind:'move',x,y};
+  }
+  for(const u of units){
+    if(append) u.orders.push(order);
+    else u.orders=[order];
+  }
+  fx(x,y,'ping');
+}
+
+// ---- Command panel ----
+function refreshCmd(){
+  const name=document.getElementById('pname');
+  const hpb=document.getElementById('hpb');
+  const shb=document.getElementById('shb');
+  const desc=document.getElementById('pdesc');
+  const act=document.getElementById('actions');
+  act.innerHTML='';
+  if(S.sel.length===0){
+    name.textContent='—';
+    hpb.style.width='0%'; shb.style.width='0%';
+    // Default build palette: show buildings you can order if any producer selected? none → show "select a unit or building"
+    desc.textContent='Click an own unit or building. Right-click to command. Select HQ to build a Scout Bike.';
+    return;
+  }
+  // Group select by type
+  const first=S.sel[0];
+  if(first.kind==='unit'){
+    const spec=UNITS[first.type];
+    name.textContent = S.sel.length>1 ? `${spec.name.toUpperCase()} ×${S.sel.length}` : spec.name.toUpperCase();
+    const hpR=first.hp/first.hpMax;
+    hpb.style.width=(hpR*100)+'%';
+    shb.style.width = first.shieldMax>0 ? ((first.shield/first.shieldMax)*100)+'%' : '0%';
+    desc.textContent = spec.desc;
+    mkBtn(act,'⚔','ATTACK',null,()=>toast('Right-click an enemy to attack'),1);
+    mkBtn(act,'➤','MOVE',null,()=>toast('Right-click a destination'),2);
+    mkBtn(act,'■','STOP',null,()=>{ for(const u of S.sel) u.orders=[]; },3);
+  } else if(first.kind==='bld'){
+    const spec=BLD[first.type];
+    name.textContent=spec.name.toUpperCase();
+    hpb.style.width=((first.hp/first.hpMax)*100)+'%'; shb.style.width='0%';
+    desc.textContent = spec.desc + (first.building?` · Constructing (${Math.ceil(first.building.rem)}s)`:'');
+    if(first.owner===S.player && !first.building){
+      if(spec.produces){
+        let k=1;
+        for(const u of spec.produces){
+          const us=UNITS[u];
+          mkBtn(act,'◆',us.name,us.cost,()=>queueUnit(first,u), k++);
+        }
+      }
+      if(first.type==='hq'){
+        // From HQ you can order buildings
+        mkBtn(act,'🏭','MINE',75,()=>{ S.buildMode='mine'; toast('Place scrap mine'); refreshCmd(); }, 2);
+        mkBtn(act,'🏚','BARRACKS',150,()=>{ S.buildMode='barracks'; toast('Place barracks'); refreshCmd(); }, 3);
+        mkBtn(act,'⚙','FACTORY',250,()=>{ S.buildMode='factory'; toast('Place vehicle factory'); refreshCmd(); }, 4);
+      }
+    }
+  }
+}
+function mkBtn(root,ic,label,cost,onClick,k){
+  const b=document.createElement('button');
+  b.className='btn';
+  let html=`<div class="ic">${ic}</div><div>${label}</div>`;
+  if(cost!=null) html+=`<div class="cost">${cost} ⚙</div>`;
+  if(k!=null) html+=`<div class="key">${k}</div>`;
+  b.innerHTML=html;
+  if(cost!=null && S.player.scrap<cost) b.disabled=true;
+  b.addEventListener('click',(ev)=>{ ev.preventDefault(); if(!b.disabled) onClick(); });
+  root.appendChild(b);
+}
+function queueUnit(b,type){
+  const s=UNITS[type];
+  if(S.player.scrap<s.cost){ toast('NOT ENOUGH SCRAP'); return; }
+  if(S.player.pop + s.pop > S.player.popCap){ toast('NEED MORE POPULATION'); return; }
+  S.player.scrap -= s.cost;
+  b.queue.push(type);
+  refreshCmd();
+}
+
+let toastT=null;
+function toast(m){
+  const el=document.getElementById('toast');
+  el.textContent=m;
+  el.classList.add('on');
+  if(toastT) clearTimeout(toastT);
+  toastT=setTimeout(()=>el.classList.remove('on'),1500);
+}
+
+// ---- HUD tick ----
+function hudTick(){
+  document.getElementById('scrap').textContent=Math.floor(S.player.scrap);
+  document.getElementById('pop').textContent=`${S.player.pop}/${S.player.popCap}`;
+  const t=Math.floor(S.t);
+  document.getElementById('clk').textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;
+  // Refresh cmd periodically for bars & disabled buttons
+  if(S.sel.length){
+    const first=S.sel[0];
+    const hpb=document.getElementById('hpb');
+    if(first.hpMax) hpb.style.width=((Math.max(0,first.hp)/first.hpMax)*100)+'%';
+  }
+  // Update button disabled state
+  for(const b of document.querySelectorAll('#actions .btn')){
+    const cost=b.querySelector('.cost');
+    if(!cost) continue;
+    const c=parseInt(cost.textContent);
+    b.disabled = S.player.scrap<c;
+  }
+}
+
+// ---- Main loop ----
+let lastT=0;
+function loop(ts){
+  if(!S.run){ requestAnimationFrame(loop); return; }
+  if(!lastT) lastT=ts;
+  const dt=Math.min(0.1,(ts-lastT)/1000);
+  lastT=ts;
+  if(!S.over) update(dt);
+  render();
+  hudTick();
+  requestAnimationFrame(loop);
+}
+function begin(){
+  document.getElementById('start').classList.add('off');
+  reset();
+  S.run=true;
+  refreshCmd();
+  lastT=0;
+  requestAnimationFrame(loop);
+}
+window.begin=begin;
+// expose for debug
+window._S=()=>S;
+</script>
+</body>
+</html>
