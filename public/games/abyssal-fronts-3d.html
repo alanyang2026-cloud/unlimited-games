@@ -7,7 +7,7 @@
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{width:100%;height:100%;background:#05070a;color:#d4bf9a;font-family:'Courier New',Menlo,monospace;overflow:hidden;user-select:none}
-  #stage{position:fixed;inset:0;background:radial-gradient(ellipse at 30% 20%, #322016 0%, #0a0806 60%, #000 100%)}
+  #stage{position:fixed;inset:0;background:#000}
   canvas{display:block}
   #hud{position:absolute;top:0;left:0;right:0;height:42px;background:linear-gradient(180deg,rgba(10,8,6,.92),rgba(10,8,6,.4));border-bottom:1px solid #533921;display:flex;align-items:center;padding:0 20px;gap:28px;font-size:12px;z-index:5;pointer-events:none;letter-spacing:1px}
   .res{color:#d4a84a}
@@ -21,9 +21,8 @@
   .spinner{width:200px;height:2px;background:#1a130c;overflow:hidden;position:relative}
   .spinner::before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,#d47230,transparent);animation:sweep 1.4s linear infinite}
   @keyframes sweep{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
-  #compass{position:absolute;top:60px;right:24px;width:60px;height:60px;z-index:5;pointer-events:none;opacity:.5}
   #stat{position:absolute;top:60px;left:24px;color:#6b5540;font-size:10px;line-height:1.5;z-index:5;pointer-events:none;letter-spacing:.5px}
-  #viewpill{position:absolute;bottom:60px;left:50%;transform:translateX(-50%);background:rgba(20,15,10,.75);border:1px solid #533921;padding:4px 12px;font-size:10px;color:#8c6a4a;z-index:5;pointer-events:none;letter-spacing:2px;text-transform:uppercase}
+  #viewpill{position:absolute;bottom:60px;left:50%;transform:translateX(-50%);background:rgba(20,15,10,.75);border:1px solid #533921;padding:4px 12px;font-size:10px;color:#d4a84a;z-index:5;pointer-events:none;letter-spacing:3px;text-transform:uppercase}
 </style>
 </head>
 <body>
@@ -47,11 +46,16 @@
 </div>
 <script type="importmap">
 { "imports": {
-  "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
 }}
 </script>
 <script type="module">
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 // ===================== RENDERER =====================
 const stage = document.getElementById('stage');
@@ -62,39 +66,64 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.15;
 stage.appendChild(renderer.domElement);
 
 // ===================== SCENE / CAMERA =====================
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x1a0f08);
-scene.fog = new THREE.FogExp2(0x241510, 0.0045);
+scene.fog = new THREE.FogExp2(0x2a1a14, 0.0038);
 
-// Camera: SC2-style high-angle isometric. Perspective with narrow FOV for the "flat" feel.
-const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 1, 1500);
+const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 0.5, 1800);
 
-// Camera rig: focus point on ground + spherical offset
 const camTarget = new THREE.Vector3(0, 0, 0);
-const camState = {
-  yaw: Math.PI * 0.75,  // rotation around Y (looking from NE down to SW target)
-  pitch: Math.PI * 0.30, // angle above horizon (lower = more horizontal)
-  dist: 180,
-};
+const camState = { yaw: Math.PI * 0.75, pitch: Math.PI * 0.30, dist: 180 };
 function applyCamera() {
   const { yaw, pitch, dist } = camState;
-  const x = camTarget.x + Math.cos(yaw) * Math.cos(pitch) * dist;
-  const y = camTarget.y + Math.sin(pitch) * dist;
-  const z = camTarget.z + Math.sin(yaw) * Math.cos(pitch) * dist;
-  camera.position.set(x, y, z);
+  camera.position.set(
+    camTarget.x + Math.cos(yaw) * Math.cos(pitch) * dist,
+    camTarget.y + Math.sin(pitch) * dist,
+    camTarget.z + Math.sin(yaw) * Math.cos(pitch) * dist,
+  );
   camera.lookAt(camTarget);
 }
 applyCamera();
 
+// ===================== SKY DOME =====================
+function makeSkyDome() {
+  const geo = new THREE.SphereGeometry(900, 24, 16);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      top: { value: new THREE.Color(0x1a1420) },
+      horizon: { value: new THREE.Color(0xc56a30) },
+      bottom: { value: new THREE.Color(0x3a1810) },
+      sunDir: { value: new THREE.Vector3(-0.55, 0.35, -0.5).normalize() },
+      sunCol: { value: new THREE.Color(0xffc080) },
+    },
+    vertexShader: `varying vec3 vWorld; void main(){ vWorld=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+    fragmentShader: `
+      uniform vec3 top, horizon, bottom, sunDir, sunCol;
+      varying vec3 vWorld;
+      void main(){
+        float t = clamp(vWorld.y, -1.0, 1.0);
+        vec3 col;
+        if (t > 0.0) col = mix(horizon, top, pow(t, 0.55));
+        else col = mix(horizon, bottom, pow(-t, 0.6));
+        // Sun glow
+        float d = max(0.0, dot(normalize(vWorld), sunDir));
+        col += sunCol * pow(d, 32.0) * 1.5;
+        col += sunCol * pow(d, 6.0) * 0.12;
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  });
+  return new THREE.Mesh(geo, mat);
+}
+scene.add(makeSkyDome());
+
 // ===================== LIGHTING =====================
-// Warm low sun from SW, cold sky fill, orange ambient
-const sunColor = 0xffd0a0;
-const sun = new THREE.DirectionalLight(sunColor, 2.4);
-sun.position.set(-80, 120, -60);
+const sun = new THREE.DirectionalLight(0xffd0a0, 2.6);
+sun.position.set(-80, 70, -60);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -180;
@@ -104,35 +133,132 @@ sun.shadow.camera.bottom = -180;
 sun.shadow.camera.near = 10;
 sun.shadow.camera.far = 400;
 sun.shadow.bias = -0.0003;
-sun.shadow.normalBias = 0.05;
+sun.shadow.normalBias = 0.04;
 scene.add(sun);
 
-const hemi = new THREE.HemisphereLight(0x4a6a8a, 0x1a0806, 0.55);
-scene.add(hemi);
-
-const amb = new THREE.AmbientLight(0x2a1a14, 0.6);
-scene.add(amb);
-
-// Rim fill from opposite side (warm bounce)
-const bounce = new THREE.DirectionalLight(0xff8040, 0.5);
-bounce.position.set(60, 40, 80);
+scene.add(new THREE.HemisphereLight(0x5a709a, 0x1a0806, 0.5));
+scene.add(new THREE.AmbientLight(0x3a2418, 0.55));
+const bounce = new THREE.DirectionalLight(0xff6a30, 0.45);
+bounce.position.set(60, 20, 80);
 scene.add(bounce);
 
+// ===================== HELPERS: rounded shapes & greebles =====================
+function roundedBox(w, h, d, r = 0.5, bevelSeg = 3) {
+  // Rounded rectangle extruded into a box with beveled edges on z axis.
+  // We bevel on all axes: extrude along d but with top/bottom bevels, plus front/back beveled corners.
+  const shape = new THREE.Shape();
+  const rr = Math.min(r, w / 2 - 0.01, h / 2 - 0.01);
+  shape.moveTo(-w / 2 + rr, -h / 2);
+  shape.lineTo(w / 2 - rr, -h / 2);
+  shape.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + rr);
+  shape.lineTo(w / 2, h / 2 - rr);
+  shape.quadraticCurveTo(w / 2, h / 2, w / 2 - rr, h / 2);
+  shape.lineTo(-w / 2 + rr, h / 2);
+  shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - rr);
+  shape.lineTo(-w / 2, -h / 2 + rr);
+  shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + rr, -h / 2);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: d - rr * 2,
+    bevelEnabled: true,
+    bevelThickness: rr,
+    bevelSize: rr,
+    bevelSegments: bevelSeg,
+    steps: 1,
+    curveSegments: 10,
+  });
+  geo.translate(0, 0, -(d - rr * 2) / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function chamferCylinder(rTop, rBot, h, seg = 16) {
+  // Cylinder with slight chamfer at top and bottom edges
+  const g = new THREE.LatheGeometry([
+    new THREE.Vector2(0, -h / 2),
+    new THREE.Vector2(rBot - 0.2, -h / 2),
+    new THREE.Vector2(rBot, -h / 2 + 0.2),
+    new THREE.Vector2(rTop, h / 2 - 0.2),
+    new THREE.Vector2(rTop - 0.2, h / 2),
+    new THREE.Vector2(0, h / 2),
+  ], seg);
+  return g;
+}
+
+function panelPipe(radius, len, bends = 0, seg = 8) {
+  // Simple pipe cylinder, optionally with elbow (just two cylinders joined)
+  if (bends === 0) {
+    const g = new THREE.CylinderGeometry(radius, radius, len, seg);
+    return g;
+  }
+  const g1 = new THREE.CylinderGeometry(radius, radius, len / 2, seg);
+  g1.translate(0, len / 4, 0);
+  return g1;
+}
+
+function makeGreebles(group, bounds, count, materials) {
+  // Small boxes/pipes added to a surface for texture.
+  for (let i = 0; i < count; i++) {
+    const kind = Math.floor(Math.random() * 3);
+    let m;
+    const mat = materials[Math.floor(Math.random() * materials.length)];
+    if (kind === 0) {
+      const w = 0.3 + Math.random() * 0.6;
+      m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, 0.3), mat);
+    } else if (kind === 1) {
+      m = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.6, 6), mat);
+    } else {
+      m = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 0.25), mat);
+    }
+    m.position.set(
+      bounds.x + (Math.random() - 0.5) * bounds.w,
+      bounds.y + (Math.random() - 0.5) * bounds.h,
+      bounds.z + (Math.random() - 0.5) * bounds.d,
+    );
+    m.rotation.y = Math.random() * Math.PI * 2;
+    m.castShadow = true;
+    group.add(m);
+  }
+}
+
+// ===================== MATERIALS =====================
+const matRust        = new THREE.MeshStandardMaterial({ color: 0x8c3c24, roughness: 0.78, metalness: 0.38 });
+const matRustDeep    = new THREE.MeshStandardMaterial({ color: 0x5a2010, roughness: 0.9, metalness: 0.25 });
+const matDark        = new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 0.85, metalness: 0.3 });
+const matMetal       = new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.55, metalness: 0.75 });
+const matMetalPaint  = new THREE.MeshStandardMaterial({ color: 0x6a4028, roughness: 0.7, metalness: 0.5 });
+const matGold        = new THREE.MeshStandardMaterial({ color: 0xd4a84a, roughness: 0.35, metalness: 0.85, emissive: 0x3a2a08, emissiveIntensity: 0.35 });
+const matEmit        = new THREE.MeshStandardMaterial({ color: 0xffa040, roughness: 0.3, emissive: 0xff5010, emissiveIntensity: 2.4 });
+const matEmitRed     = new THREE.MeshStandardMaterial({ color: 0xff3010, emissive: 0xff2000, emissiveIntensity: 3.0, roughness: 0.3 });
+const matEmitBlue    = new THREE.MeshStandardMaterial({ color: 0x80c0ff, emissive: 0x4080ff, emissiveIntensity: 3.2, roughness: 0.3 });
+const matDarkMetal   = new THREE.MeshStandardMaterial({ color: 0x1a130c, roughness: 0.6, metalness: 0.65 });
+const matConcrete    = new THREE.MeshStandardMaterial({ color: 0x4a3828, roughness: 0.95, metalness: 0.05 });
+const matConcreteDk  = new THREE.MeshStandardMaterial({ color: 0x322418, roughness: 0.95, metalness: 0.05 });
+const matFlag        = new THREE.MeshStandardMaterial({ color: 0x6a1a10, roughness: 0.9, metalness: 0.0, side: THREE.DoubleSide });
+const matSandbag     = new THREE.MeshStandardMaterial({ color: 0x5c4a30, roughness: 1.0, metalness: 0.0 });
+const matRubber      = new THREE.MeshStandardMaterial({ color: 0x0f0a07, roughness: 0.95, metalness: 0.0 });
+const matGlass       = new THREE.MeshStandardMaterial({ color: 0x80c8ff, emissive: 0x204060, emissiveIntensity: 0.6, roughness: 0.15, metalness: 0.9, transparent: true, opacity: 0.65 });
+
+// Convenience: add rivet ring around a box edge
+function addRivets(group, x, y, z, dirAxis, count, spacing, mat) {
+  for (let i = 0; i < count; i++) {
+    const r = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), mat);
+    if (dirAxis === 'x') r.position.set(x + (i - (count - 1) / 2) * spacing, y, z);
+    else if (dirAxis === 'y') r.position.set(x, y + (i - (count - 1) / 2) * spacing, z);
+    else r.position.set(x, y, z + (i - (count - 1) / 2) * spacing);
+    group.add(r);
+  }
+}
+
 // ===================== TERRAIN =====================
-// Large ground plane with subdivided displacement so we get gentle rolls + a plateau.
 function makeTerrain() {
-  const SIZE = 600, SEG = 160;
+  const SIZE = 700, SEG = 180;
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const col = new THREE.Color();
 
-  // Noise helpers
-  const nhash = (x, z) => {
-    let h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
-    return h - Math.floor(h);
-  };
+  const nhash = (x, z) => { let h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return h - Math.floor(h); };
   const smooth = (x, z) => {
     const ix = Math.floor(x), iz = Math.floor(z);
     const fx = x - ix, fz = z - iz;
@@ -147,20 +273,18 @@ function makeTerrain() {
     return s / max;
   };
 
-  // Place a central plateau around origin
   function plateau(x, z) {
     const d = Math.sqrt(x * x + z * z);
-    const inner = 45, outer = 85;
+    const inner = 48, outer = 88;
     if (d < inner) return 1;
     if (d > outer) return 0;
     const t = 1 - (d - inner) / (outer - inner);
     return t * t * (3 - 2 * t);
   }
-  // Ridge to the north (the 高地)
   function ridge(x, z) {
-    const cz = z + 120;
+    const cz = z + 130;
     const across = Math.abs(x) / 160;
-    const along = Math.abs(cz) / 60;
+    const along = Math.abs(cz) / 70;
     if (along > 1) return 0;
     const t = (1 - along * along) * (1 - Math.min(1, across));
     return t * (1 - Math.min(1, across * 0.6));
@@ -172,35 +296,31 @@ function makeTerrain() {
     const p = plateau(x, z);
     const r = ridge(x, z);
     let h = n * 2.2;
-    h += p * 6; // raise plateau
-    h += r * 14; // northern ridge
-    // Drop debris pit to east of plateau
+    h += p * 6;
+    h += r * 16;
     const dx = x - 55, dz = z - 10;
     const pit = Math.exp(-(dx * dx + dz * dz) / 500);
     h -= pit * 4;
     pos.setY(i, h);
 
-    // Vertex color: base rust brown, lighter on plateau tops, darker in pit, warm on high ridge
     const y = pos.getY(i);
-    // Base
     col.setRGB(0.22, 0.14, 0.09);
-    // Lighter sandy tops
-    if (y > 3) col.setRGB(0.32, 0.22, 0.14);
+    if (y > 3) col.setRGB(0.30, 0.20, 0.13);
     if (y > 8) col.setRGB(0.42, 0.30, 0.19);
-    // Darker low ground
+    if (y > 14) col.setRGB(0.52, 0.38, 0.24);
     if (y < -1) col.setRGB(0.14, 0.08, 0.05);
-    // Rust patches noise
     const rr = smooth(x * 0.08, z * 0.08);
     if (rr > 0.78) { col.r += 0.08; col.g += 0.04; }
     if (rr < 0.22) { col.r -= 0.04; col.g -= 0.03; col.b -= 0.02; }
+    // Dark scorch patches
+    const scorch = smooth(x * 0.15 + 100, z * 0.15 + 100);
+    if (scorch > 0.82) { col.r *= 0.4; col.g *= 0.4; col.b *= 0.4; }
     colors[i * 3] = col.r; colors[i * 3 + 1] = col.g; colors[i * 3 + 2] = col.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
 
-  const mat = new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.95, metalness: 0.0, flatShading: false,
-  });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.0 });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   return mesh;
@@ -208,7 +328,6 @@ function makeTerrain() {
 const terrain = makeTerrain();
 scene.add(terrain);
 
-// Sample terrain height at (x,z) via raycast — used to drop objects onto ground
 const groundRay = new THREE.Raycaster();
 const _down = new THREE.Vector3(0, -1, 0);
 function groundHeight(x, z) {
@@ -217,163 +336,563 @@ function groundHeight(x, z) {
   return hits.length ? hits[0].point.y : 0;
 }
 
-// ===================== MATERIALS =====================
-const matRust = new THREE.MeshStandardMaterial({ color: 0x8c3c24, roughness: 0.82, metalness: 0.35 });
-const matDark = new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 0.9, metalness: 0.2 });
-const matMetal = new THREE.MeshStandardMaterial({ color: 0x4a3028, roughness: 0.55, metalness: 0.7 });
-const matGold = new THREE.MeshStandardMaterial({ color: 0xd4a84a, roughness: 0.4, metalness: 0.8, emissive: 0x3a2a08, emissiveIntensity: 0.4 });
-const matEmit = new THREE.MeshStandardMaterial({ color: 0xff9040, roughness: 0.3, emissive: 0xff6020, emissiveIntensity: 1.6 });
-const matDarkMetal = new THREE.MeshStandardMaterial({ color: 0x1a130c, roughness: 0.7, metalness: 0.6 });
-const matConcrete = new THREE.MeshStandardMaterial({ color: 0x4a3828, roughness: 0.95, metalness: 0.05 });
-const matFlag = new THREE.MeshStandardMaterial({ color: 0x6a1a10, roughness: 0.9, metalness: 0.0, side: THREE.DoubleSide });
-
-// ===================== BUILDINGS =====================
+// ===================== BUILDINGS (DETAILED) =====================
 function makeHQ() {
   const g = new THREE.Group();
-  // Platform
-  const base = new THREE.Mesh(new THREE.BoxGeometry(18, 2, 18), matConcrete);
-  base.position.y = 1; base.castShadow = true; base.receiveShadow = true;
+
+  // Concrete base, chamfered
+  const base = new THREE.Mesh(roundedBox(22, 2.6, 22, 0.6, 2), matConcrete);
+  base.rotation.x = -Math.PI / 2;
+  base.position.y = 1.3; base.castShadow = true; base.receiveShadow = true;
   g.add(base);
-  // Lower tier
-  const t1 = new THREE.Mesh(new THREE.CylinderGeometry(6, 7, 5, 10), matRust);
-  t1.position.y = 4.5; t1.castShadow = true; t1.receiveShadow = true;
+  // Base rim trim
+  const trim = new THREE.Mesh(roundedBox(22.6, 0.5, 22.6, 0.4, 2), matDark);
+  trim.rotation.x = -Math.PI / 2;
+  trim.position.y = 0.25; trim.receiveShadow = true;
+  g.add(trim);
+
+  // Tier 1: chamfered octagonal mass
+  const t1 = new THREE.Mesh(chamferCylinder(6.4, 7.2, 5.5, 10), matRust);
+  t1.position.y = 5.35; t1.castShadow = true; t1.receiveShadow = true;
   g.add(t1);
-  // Mid tier with panels
-  const t2 = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 5.5, 6, 8), matMetal);
-  t2.position.y = 10; t2.castShadow = true; t2.receiveShadow = true;
+  // Panel lines on tier 1 (dark seams)
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.15, 5.4, 0.08), matDarkMetal);
+    seam.position.set(Math.cos(a) * 6.95, 5.35, Math.sin(a) * 6.95);
+    seam.lookAt(0, 5.35, 0);
+    g.add(seam);
+  }
+
+  // Catwalk ring at tier 1 top
+  const cat = new THREE.Mesh(new THREE.TorusGeometry(7.0, 0.14, 6, 24), matMetal);
+  cat.rotation.x = Math.PI / 2;
+  cat.position.y = 8.3;
+  g.add(cat);
+  const catFloor = new THREE.Mesh(new THREE.RingGeometry(6.6, 7.15, 32), matDarkMetal);
+  catFloor.rotation.x = -Math.PI / 2;
+  catFloor.position.y = 8.1;
+  g.add(catFloor);
+  // Railing posts
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 4), matDark);
+    post.position.set(Math.cos(a) * 7.0, 8.65, Math.sin(a) * 7.0);
+    g.add(post);
+  }
+
+  // Tier 2: angular armored middle (hexagonal)
+  const t2 = new THREE.Mesh(chamferCylinder(4.8, 5.8, 7, 6), matMetalPaint);
+  t2.position.y = 12; t2.castShadow = true; t2.receiveShadow = true;
   g.add(t2);
   // Window strip glow
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const w = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 0.3), matEmit);
-    w.position.set(Math.cos(a) * 5.0, 10.5, Math.sin(a) * 5.0);
-    w.lookAt(0, 10.5, 0);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const w = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 0.25), matEmit);
+    w.position.set(Math.cos(a) * 5.4, 12.5, Math.sin(a) * 5.4);
+    w.lookAt(0, 12.5, 0);
+    g.add(w);
+    // Window brow (shade panel)
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.15, 0.6), matDark);
+    brow.position.set(Math.cos(a) * 5.55, 13.0, Math.sin(a) * 5.55);
+    brow.lookAt(0, 13, 0);
+    g.add(brow);
+  }
+  // Armor plates mid tier
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 12;
+    const p = new THREE.Mesh(roundedBox(1.6, 2.4, 0.35, 0.15), matRustDeep);
+    p.position.set(Math.cos(a) * 5.4, 10.2, Math.sin(a) * 5.4);
+    p.lookAt(0, 10.2, 0);
+    p.castShadow = true;
+    g.add(p);
+    addRivets(g, Math.cos(a) * 5.55, 9.2, Math.sin(a) * 5.55, 'x', 3, 0.4, matDarkMetal);
+  }
+
+  // Tier 3: command deck with slanted top
+  const t3 = new THREE.Mesh(chamferCylinder(3.4, 4.4, 3.5, 6), matDark);
+  t3.position.y = 17.25; t3.castShadow = true;
+  g.add(t3);
+  // Observation windows
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 12;
+    const w = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.8, 0.2), matGlass);
+    w.position.set(Math.cos(a) * 4.0, 17.5, Math.sin(a) * 4.0);
+    w.lookAt(0, 17.5, 0);
     g.add(w);
   }
-  // Top tier
-  const t3 = new THREE.Mesh(new THREE.CylinderGeometry(3, 4, 3.5, 6), matDark);
-  t3.position.y = 15; t3.castShadow = true;
-  g.add(t3);
-  // Radar dish
-  const dish = new THREE.Mesh(new THREE.SphereGeometry(2.4, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), matDarkMetal);
-  dish.position.y = 18; dish.rotation.x = -0.4;
-  dish.castShadow = true;
-  dish.name = 'dish';
-  g.add(dish);
-  // Radar pole
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 3), matDark);
-  pole.position.y = 17;
-  g.add(pole);
-  // Flag pole + flag
-  const fp = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 10), matDark);
-  fp.position.set(5.5, 15, 5.5); g.add(fp);
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.5), matFlag);
-  flag.position.set(6.8, 18, 5.5); flag.castShadow = true; g.add(flag);
-  // Vents
+
+  // Dome cap
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(3.1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2.2), matMetal);
+  dome.position.y = 19; dome.castShadow = true;
+  g.add(dome);
+  const domeBand = new THREE.Mesh(new THREE.TorusGeometry(3.0, 0.15, 6, 24), matRust);
+  domeBand.rotation.x = Math.PI / 2; domeBand.position.y = 19;
+  g.add(domeBand);
+
+  // Radar assembly
+  const radarPivot = new THREE.Group();
+  radarPivot.position.y = 21.5;
+  radarPivot.name = 'radar';
+  g.add(radarPivot);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 2.5), matDark);
+  pole.position.y = -1; radarPivot.add(pole);
+  const dishArm = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.15, 0.15), matDark);
+  dishArm.position.set(1, 0.2, 0); radarPivot.add(dishArm);
+  const dishBack = new THREE.Mesh(new THREE.SphereGeometry(1.5, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), matDarkMetal);
+  dishBack.position.set(2, 0.5, 0); dishBack.rotation.x = -Math.PI / 2; dishBack.rotation.z = -0.3;
+  dishBack.castShadow = true;
+  radarPivot.add(dishBack);
+  const dishFace = new THREE.Mesh(new THREE.CircleGeometry(1.45, 20), matMetal);
+  dishFace.position.set(1.97, 0.5, 0); dishFace.rotation.y = -Math.PI / 2 - 0.3;
+  radarPivot.add(dishFace);
+  const feedHorn = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.8, 6), matGold);
+  feedHorn.position.set(2.6, 0.5, 0); feedHorn.rotation.z = Math.PI / 2;
+  radarPivot.add(feedHorn);
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), matEmitRed);
+  beacon.position.set(2.0, 1.4, 0); radarPivot.add(beacon);
+  beacon.name = 'beaconR';
+
+  // Flag mast
+  const fp = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 12), matDark);
+  fp.position.set(6.5, 17, 6.5); g.add(fp);
+  const flagMesh = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.8, 12, 6), matFlag);
+  flagMesh.position.set(8.2, 21.5, 6.5); flagMesh.castShadow = true;
+  flagMesh.name = 'flag';
+  g.add(flagMesh);
+  const flagPeak = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.5, 6), matGold);
+  flagPeak.position.set(6.5, 23.2, 6.5); g.add(flagPeak);
+
+  // Vents with glowing grates
   const ventPositions = [];
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const vx = Math.cos(a) * 6.5, vz = Math.sin(a) * 6.5;
-    const v = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 3), matDarkMetal);
-    v.position.set(vx, 3.5, vz); v.castShadow = true;
+    const vx = Math.cos(a) * 7.5, vz = Math.sin(a) * 7.5;
+    const v = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 4.5, 8), matDarkMetal);
+    v.position.set(vx, 5.2, vz); v.castShadow = true;
     g.add(v);
-    ventPositions.push({ x: vx, y: 5, z: vz });
+    // Cowl
+    const cowl = new THREE.Mesh(new THREE.ConeGeometry(0.9, 0.8, 8, 1, true), matDark);
+    cowl.position.set(vx, 7.6, vz); g.add(cowl);
+    // Hot grate glow
+    const grate = new THREE.Mesh(new THREE.CircleGeometry(0.45, 10), matEmit);
+    grate.position.set(vx, 3, vz); grate.rotation.x = -Math.PI / 2;
+    g.add(grate);
+    ventPositions.push({ x: vx, y: 7.8, z: vz });
   }
+
+  // Ground pipes running out to supply posts
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const px = Math.cos(a) * 11.2, pz = Math.sin(a) * 11.2;
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 6, 6), matDark);
+    p.rotation.z = Math.PI / 2; p.rotation.y = a;
+    p.position.set(Math.cos(a) * 9.5, 0.6, Math.sin(a) * 9.5);
+    g.add(p);
+    const valve = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.08, 4, 10), matRust);
+    valve.rotation.y = a; valve.position.set(px, 0.6, pz); g.add(valve);
+  }
+
+  // Stair ladders — one visible access
+  for (let i = 0; i < 6; i++) {
+    const rung = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.07, 0.07), matDark);
+    rung.position.set(-6.9, 1 + i * 1.2, 0); g.add(rung);
+  }
+  const rail1 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 7), matDark);
+  rail1.position.set(-6.9, 4.5, 0.3); g.add(rail1);
+  const rail2 = rail1.clone(); rail2.position.z = -0.3; g.add(rail2);
+
   g.userData.ventPositions = ventPositions;
+  g.userData.flagMesh = flagMesh;
   return g;
 }
 
 function makeBarracks() {
   const g = new THREE.Group();
-  const main = new THREE.Mesh(new THREE.BoxGeometry(16, 5, 10), matConcrete);
-  main.position.y = 2.5; main.castShadow = true; main.receiveShadow = true;
+
+  // Main hull with chamfered corners
+  const main = new THREE.Mesh(roundedBox(18, 5.5, 11, 0.4, 2), matConcrete);
+  main.rotation.x = -Math.PI / 2;
+  main.position.y = 2.75; main.castShadow = true; main.receiveShadow = true;
   g.add(main);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(17, 0.8, 11), matMetal);
-  roof.position.y = 5.4; roof.castShadow = true;
-  g.add(roof);
-  // Window band
-  for (let i = -3; i <= 3; i++) {
-    const w = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.3), matEmit);
-    w.position.set(i * 2, 3, 5.1);
-    g.add(w);
-    const w2 = w.clone(); w2.position.z = -5.1; g.add(w2);
+
+  // Pitched metal roof (two sloped panels)
+  for (const side of [-1, 1]) {
+    const r = new THREE.Mesh(new THREE.BoxGeometry(18.4, 0.3, 6), matMetal);
+    r.position.set(0, 6.2 + 0.7 * (1 - side * 0.5), side * 2.6);
+    r.rotation.x = side * 0.35;
+    r.castShadow = true; r.receiveShadow = true;
+    g.add(r);
   }
+  // Ridge cap
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.35, 0.9), matDarkMetal);
+  ridge.position.y = 6.95; g.add(ridge);
+  // End wall gables
+  for (const sx of [-1, 1]) {
+    const gable = new THREE.Mesh(new THREE.ConeGeometry(5.8, 1.5, 3, 1, false, Math.PI, Math.PI), matConcrete);
+    gable.rotation.z = -Math.PI / 2; gable.rotation.x = Math.PI / 2;
+    gable.position.set(sx * 9, 6, 0);
+    g.add(gable);
+  }
+
   // Door
-  const door = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 0.3), matDarkMetal);
-  door.position.set(0, 1.5, 5.1); g.add(door);
-  // Antenna
-  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 4), matDark);
-  ant.position.set(7, 7.5, 0); g.add(ant);
-  // Stripe
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.4, 10.2), matRust);
-  stripe.position.y = 4.1; g.add(stripe);
+  const door = new THREE.Mesh(roundedBox(2.4, 3.2, 0.3, 0.2), matDarkMetal);
+  door.rotation.x = -Math.PI / 2;
+  door.position.set(0, 1.6, 5.6); g.add(door);
+  // Door frame glow
+  const doorLight = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.15, 0.15), matEmit);
+  doorLight.position.set(0, 3.3, 5.7); g.add(doorLight);
+  // Steps
+  for (let i = 0; i < 3; i++) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(3 - i * 0.2, 0.25, 0.8 + i * 0.3), matConcreteDk);
+    s.position.set(0, 0.125 + i * 0.25, 6.0 + i * 0.15);
+    s.receiveShadow = true;
+    g.add(s);
+  }
+
+  // Window band with brows
+  for (let i = -3; i <= 3; i++) {
+    for (const sz of [5.55, -5.55]) {
+      const w = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.8, 0.2), matEmit);
+      w.position.set(i * 2.2, 3, sz);
+      g.add(w);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.15, 0.5), matDark);
+      brow.position.set(i * 2.2, 3.5, sz + (sz > 0 ? 0.15 : -0.15));
+      g.add(brow);
+    }
+  }
+
+  // Rust streaks under windows
+  for (let i = -3; i <= 3; i++) {
+    const r = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.5, 0.08), matRustDeep);
+    r.position.set(i * 2.2 + 0.4, 2, 5.6); g.add(r);
+  }
+
+  // Watch tower at corner
+  const wt = new THREE.Group();
+  wt.position.set(9, 0, -5);
+  const wtLeg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 9, 0.4), matDark);
+  wtLeg.position.y = 4.5; wt.add(wtLeg);
+  // 4 legs
+  for (const [dx, dz] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.3, 9, 0.3), matDark);
+    leg.position.set(dx, 4.5, dz); leg.castShadow = true;
+    wt.add(leg);
+  }
+  const wtBox = new THREE.Mesh(roundedBox(3.8, 2.5, 3.8, 0.2), matMetalPaint);
+  wtBox.rotation.x = -Math.PI / 2;
+  wtBox.position.y = 10.25; wtBox.castShadow = true;
+  wt.add(wtBox);
+  const wtRoof = new THREE.Mesh(new THREE.ConeGeometry(3.0, 1.2, 4), matDark);
+  wtRoof.position.y = 12.1; wtRoof.rotation.y = Math.PI / 4;
+  wt.add(wtRoof);
+  const wtLight = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8), matEmit);
+  wtLight.position.y = 9.5; wt.add(wtLight);
+  // Spotlight cone
+  const spot = new THREE.SpotLight(0xffd090, 3, 50, 0.4, 0.4, 1);
+  spot.position.set(9, 10, -5);
+  spot.target.position.set(0, 0, 10);
+  g.add(spot); g.add(spot.target);
+  g.add(wt);
+
+  // Sandbag perimeter (just three segments)
+  function sandbagLine(x0, z0, x1, z1) {
+    const dx = x1 - x0, dz = z1 - z0; const d = Math.hypot(dx, dz);
+    const n = Math.floor(d / 0.7);
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      const s = new THREE.Mesh(new THREE.SphereGeometry(0.4, 6, 4), matSandbag);
+      s.position.set(x0 + dx * t, 0.35 + ((i % 2) * 0.35), z0 + dz * t);
+      s.scale.set(1.2, 0.6, 0.8); s.castShadow = true;
+      g.add(s);
+    }
+  }
+  sandbagLine(-10.5, 6, -5, 6);
+  sandbagLine(5, 6, 10, 6);
+  sandbagLine(-10, -6, -5, -6);
+
+  // Antenna with cables
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 5, 4), matDark);
+  ant.position.set(-8, 8.5, 0); g.add(ant);
+  const antTop = new THREE.Mesh(new THREE.SphereGeometry(0.15, 6, 6), matEmitRed);
+  antTop.position.set(-8, 11.1, 0); g.add(antTop); antTop.name = 'beaconB';
+
+  // Ammo crates
+  for (let i = 0; i < 4; i++) {
+    const c = new THREE.Mesh(roundedBox(1.4, 0.8, 0.9, 0.08), matMetalPaint);
+    c.rotation.x = -Math.PI / 2;
+    c.position.set(-7 + i * 1.6, 0.4, 7); c.castShadow = true;
+    g.add(c);
+  }
+
+  // Greebles on the hull
+  makeGreebles(g, { x: 0, y: 3, z: 5.9, w: 14, h: 2, d: 0.1 }, 6, [matDarkMetal, matRust, matDark]);
+
   return g;
 }
 
 function makeFactory() {
   const g = new THREE.Group();
-  const main = new THREE.Mesh(new THREE.BoxGeometry(22, 8, 14), matMetal);
+
+  // Main hangar body
+  const main = new THREE.Mesh(roundedBox(24, 8, 16, 0.5), matMetal);
+  main.rotation.x = -Math.PI / 2;
   main.position.y = 4; main.castShadow = true; main.receiveShadow = true;
   g.add(main);
-  // Curved roof via cylinder quarter
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 22, 16, 1, false, Math.PI, Math.PI), matDark);
+
+  // Panel seams
+  for (let i = -3; i <= 3; i++) {
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 7.6, 16.3), matDarkMetal);
+    seam.position.set(i * 3.2, 4, 0); g.add(seam);
+  }
+
+  // Curved hangar roof
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 24, 24, 1, false, Math.PI, Math.PI), matDark);
   roof.rotation.z = Math.PI / 2;
-  roof.position.set(0, 8, 0);
-  roof.castShadow = true;
+  roof.position.y = 8;
+  roof.castShadow = true; roof.receiveShadow = true;
   g.add(roof);
-  // Bay door (open) — show arc glow inside
-  const bay = new THREE.Mesh(new THREE.BoxGeometry(6, 5, 0.3), matDarkMetal);
-  bay.position.set(0, 2.5, 7.15); g.add(bay);
-  const bayGlow = new THREE.Mesh(new THREE.PlaneGeometry(5, 4), new THREE.MeshBasicMaterial({ color: 0x80c0ff, transparent: true, opacity: 0.6 }));
-  bayGlow.position.set(0, 2.5, 7.0); g.add(bayGlow);
-  const bayLight = new THREE.PointLight(0x80c0ff, 2, 20, 1.5);
-  bayLight.position.set(0, 3, 10); g.add(bayLight);
-  bayLight.name = 'arcLight';
-  // Smokestacks
+  // Roof ribbing
+  for (let i = -5; i <= 5; i++) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(9.1, 0.18, 4, 24, Math.PI), matRust);
+    rib.rotation.z = Math.PI / 2;
+    rib.rotation.x = Math.PI / 2;
+    rib.position.set(i * 2.3, 8, 0);
+    g.add(rib);
+  }
+
+  // Gantry crane rail on top
+  for (const dx of [-3, 3]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(24, 0.3, 0.4), matDarkMetal);
+    rail.position.set(0, 17, dx); g.add(rail);
+    // supports
+    for (let i = -4; i <= 4; i++) {
+      const sup = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2, 0.3), matDark);
+      sup.position.set(i * 3, 16, dx); g.add(sup);
+    }
+  }
+  // Gantry trolley
+  const gantryTrolley = new THREE.Group();
+  gantryTrolley.position.set(3, 17, 0); gantryTrolley.name = 'trolley';
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 6.4), matDarkMetal);
+  gantryTrolley.add(beam);
+  const hoist = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 1.6), matDark);
+  hoist.position.y = -0.8; gantryTrolley.add(hoist);
+  const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4), matDark);
+  chain.position.y = -3.2; gantryTrolley.add(chain);
+  const grab = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.4, 1.2), matMetal);
+  grab.position.y = -5.4; gantryTrolley.add(grab);
+  g.add(gantryTrolley);
+
+  // Main bay door (open)
+  const bayFrame = new THREE.Mesh(roundedBox(7.5, 6.5, 0.6, 0.15), matDarkMetal);
+  bayFrame.rotation.x = -Math.PI / 2;
+  bayFrame.position.set(0, 3.25, 8.1); g.add(bayFrame);
+  // Inner glow + arc flash
+  const inner = new THREE.Mesh(new THREE.PlaneGeometry(6, 5), new THREE.MeshBasicMaterial({ color: 0x80c0ff, transparent: true, opacity: 0.55 }));
+  inner.position.set(0, 3.25, 8.0); g.add(inner);
+  inner.name = 'arcPlane';
+  const arcLight = new THREE.PointLight(0x80c0ff, 4, 28, 1.2);
+  arcLight.position.set(0, 4, 11); g.add(arcLight);
+  arcLight.name = 'arcLight';
+  // Door frame glowing border
+  for (const [x, y, w, h] of [[0, 6.55, 7.6, 0.2], [-3.85, 3.25, 0.2, 6.5], [3.85, 3.25, 0.2, 6.5]]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.25), matEmit);
+    b.position.set(x, y, 8.05); g.add(b);
+  }
+  // Warning stripes on floor (yellow)
+  for (let i = -2; i <= 2; i++) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 2), matGold);
+    stripe.rotation.y = Math.PI / 4;
+    stripe.position.set(i * 1.4, 0.1, 10); g.add(stripe);
+  }
+
+  // Side bay doors (closed)
+  for (const sx of [-1, 1]) {
+    const sd = new THREE.Mesh(roundedBox(0.3, 3.5, 2.5, 0.1), matDarkMetal);
+    sd.rotation.x = -Math.PI / 2;
+    sd.position.set(sx * 12.1, 1.75, -2); g.add(sd);
+  }
+
+  // Smokestacks with rings
   for (let i = 0; i < 3; i++) {
-    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.7, 4), matDarkMetal);
-    s.position.set(-7 + i * 7, 10, -5); s.castShadow = true; g.add(s);
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, 5.5, 10), matDarkMetal);
+    s.position.set(-8 + i * 8, 10.7, -6); s.castShadow = true; g.add(s);
+    // Cap
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 0.8, 0.5, 10), matDark);
+    cap.position.set(-8 + i * 8, 13.6, -6); g.add(cap);
+    // Rings
+    for (let r = 0; r < 3; r++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.08, 4, 12), matRust);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(-8 + i * 8, 9 + r * 1.3, -6);
+      g.add(ring);
+    }
   }
-  // Rust streaks (visual detail — thin box panels)
-  for (let i = 0; i < 4; i++) {
-    const r = new THREE.Mesh(new THREE.BoxGeometry(0.4, 7, 0.1), matRust);
-    r.position.set(-10 + i * 5, 4, 7.1); g.add(r);
+
+  // External fuel tanks
+  for (let i = 0; i < 2; i++) {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 5, 12), matMetalPaint);
+    tank.rotation.z = Math.PI / 2;
+    tank.position.set(10, 2, -5 - i * 3.2); tank.castShadow = true;
+    g.add(tank);
+    // End caps
+    for (const dx of [-2.5, 2.5]) {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(1.5, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), matMetalPaint);
+      cap.rotation.z = dx > 0 ? -Math.PI / 2 : Math.PI / 2;
+      cap.position.set(10 + dx, 2, -5 - i * 3.2); g.add(cap);
+    }
+    // Rust streaks
+    const streak = new THREE.Mesh(new THREE.BoxGeometry(5, 0.1, 0.1), matRustDeep);
+    streak.position.set(10, 0.5, -5 - i * 3.2); g.add(streak);
   }
+
+  // Rust streaks on front
+  for (let i = 0; i < 6; i++) {
+    const r = new THREE.Mesh(new THREE.BoxGeometry(0.3, 5, 0.1), matRustDeep);
+    r.position.set(-10 + i * 4, 4, 8.3); g.add(r);
+  }
+
+  // Greebles on roof
+  makeGreebles(g, { x: 0, y: 17.5, z: 0, w: 20, h: 0.5, d: 5 }, 10, [matDark, matDarkMetal, matMetal]);
+
   return g;
 }
 
 function makeMineTower() {
   const g = new THREE.Group();
-  // Base legs
-  for (let ix = 0; ix < 2; ix++) for (let iz = 0; iz < 2; iz++) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.8, 10, 0.8), matDark);
-    leg.position.set((ix - 0.5) * 6, 5, (iz - 0.5) * 6); leg.castShadow = true; g.add(leg);
+  // Concrete pad
+  const pad = new THREE.Mesh(roundedBox(10, 1.2, 10, 0.4), matConcreteDk);
+  pad.rotation.x = -Math.PI / 2;
+  pad.position.y = 0.6; pad.receiveShadow = true;
+  g.add(pad);
+  // Four tall legs with crossbraces
+  const legPositions = [[-3, 0, -3], [3, 0, -3], [-3, 0, 3], [3, 0, 3]];
+  for (const [x, _y, z] of legPositions) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.6, 13, 0.6), matDark);
+    leg.position.set(x, 7, z); leg.castShadow = true;
+    g.add(leg);
   }
-  // Housing
-  const house = new THREE.Mesh(new THREE.BoxGeometry(7, 4, 7), matMetal);
-  house.position.y = 12; house.castShadow = true; g.add(house);
-  // Crane arm
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(14, 0.8, 1), matDark);
-  arm.position.set(4, 15, 0); arm.castShadow = true; g.add(arm);
+  // Cross braces (diagonal)
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const nx = Math.cos(a), nz = Math.sin(a);
+    if (i === 0 || i === 2) {
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(6.7, 0.18, 0.18), matDarkMetal);
+      brace.position.set(0, 6, nz * 3); brace.rotation.z = Math.PI / 10;
+      g.add(brace);
+      const brace2 = brace.clone(); brace2.rotation.z = -Math.PI / 10; g.add(brace2);
+    } else {
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 6.7), matDarkMetal);
+      brace.position.set(nx * 3, 6, 0); brace.rotation.x = Math.PI / 10;
+      g.add(brace);
+      const brace2 = brace.clone(); brace2.rotation.x = -Math.PI / 10; g.add(brace2);
+    }
+  }
+
+  // Equipment housing at top
+  const house = new THREE.Mesh(roundedBox(8, 4.5, 8, 0.3), matMetal);
+  house.rotation.x = -Math.PI / 2;
+  house.position.y = 15.75; house.castShadow = true;
+  g.add(house);
+  // Control booth on top
+  const booth = new THREE.Mesh(roundedBox(3, 2, 3, 0.2), matDarkMetal);
+  booth.rotation.x = -Math.PI / 2;
+  booth.position.y = 18.5; g.add(booth);
+  // Booth windows
+  for (const [dx, dz, ry] of [[0, 1.55, 0], [0, -1.55, Math.PI], [1.55, 0, Math.PI / 2], [-1.55, 0, -Math.PI / 2]]) {
+    const w = new THREE.Mesh(new THREE.BoxGeometry(2, 1.0, 0.1), matGlass);
+    w.position.set(dx, 18.6, dz); w.rotation.y = ry;
+    g.add(w);
+  }
+
+  // Rotating crane arm assembly
+  const arm = new THREE.Group();
+  arm.position.y = 16;
   arm.name = 'arm';
+  g.add(arm);
+
+  // Long arm with truss
+  const armBody = new THREE.Mesh(new THREE.BoxGeometry(16, 0.9, 1.2), matDark);
+  armBody.position.set(4.5, 0, 0); armBody.castShadow = true;
+  arm.add(armBody);
+  // Truss members on top
+  for (let i = -2; i <= 6; i++) {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.2, 0.18), matDarkMetal);
+    t.position.set(i * 1.5, 0.9, 0.5); arm.add(t);
+    const t2 = t.clone(); t2.position.z = -0.5; arm.add(t2);
+    // X bracing
+    const xb = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.08), matDarkMetal);
+    xb.position.set(i * 1.5 + 0.75, 1.5, 0); arm.add(xb);
+  }
   // Counterweight
-  const cw = new THREE.Mesh(new THREE.BoxGeometry(2, 1.6, 2), matDarkMetal);
-  cw.position.set(-4, 15, 0); g.add(cw);
-  // Cable + hook
-  const hook = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 1.2), matMetal);
-  hook.position.set(10, 8, 0); g.add(hook); hook.name = 'hook';
-  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 6.5), matDark);
-  cable.position.set(10, 11.5, 0); g.add(cable); cable.name = 'cable';
-  // Warning light
-  const wl = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 8), new THREE.MeshStandardMaterial({ color: 0xff2000, emissive: 0xff2000, emissiveIntensity: 2 }));
-  wl.position.set(0, 14.5, 0); g.add(wl); wl.name = 'warn';
+  const cw = new THREE.Mesh(roundedBox(3, 1.8, 2.5, 0.2), matDarkMetal);
+  cw.rotation.x = -Math.PI / 2;
+  cw.position.set(-4, 0.5, 0); arm.add(cw);
+  // Hook assembly
+  const hookGroup = new THREE.Group();
+  hookGroup.position.set(11, -4, 0);
+  hookGroup.name = 'hook';
+  arm.add(hookGroup);
+  const hookBlock = new THREE.Mesh(roundedBox(1.5, 0.8, 1.5, 0.1), matMetal);
+  hookBlock.rotation.x = -Math.PI / 2;
+  hookGroup.add(hookBlock);
+  const hookCurve = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.14, 6, 12, Math.PI * 1.3), matRust);
+  hookCurve.position.y = -0.8; hookCurve.rotation.x = Math.PI / 2;
+  hookGroup.add(hookCurve);
+  // Cable
+  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 4), matDark);
+  cable.position.set(11, -2, 0);
+  cable.name = 'cable';
+  arm.add(cable);
+
+  // Blinking beacons
+  const warnPositions = [[-4, 0.6, 0], [11, 0.7, 0], [0, 3.5, 0]];
+  warnPositions.forEach((p, i) => {
+    const w = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), matEmitRed);
+    w.position.set(p[0], p[1], p[2]); w.name = 'warn'; arm.add(w);
+  });
+
+  // Loading chute coming down
+  const chute = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.5, 4, 8, 1, true), matDarkMetal);
+  chute.position.y = 13.5; g.add(chute);
+  // Conveyor exit
+  const conveyor = new THREE.Mesh(new THREE.BoxGeometry(8, 0.4, 1.4), matDark);
+  conveyor.position.set(-6, 10.5, 0); conveyor.rotation.z = Math.PI / 12;
+  g.add(conveyor);
+  // Conveyor rollers
+  for (let i = 0; i < 6; i++) {
+    const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.4, 6), matMetal);
+    roller.rotation.x = Math.PI / 2;
+    roller.position.set(-9 + i * 1.2, 11 - i * 0.2, 0); g.add(roller);
+  }
+  // Collection bin
+  const bin = new THREE.Mesh(roundedBox(3, 2, 3, 0.2), matMetalPaint);
+  bin.rotation.x = -Math.PI / 2;
+  bin.position.set(-10, 9, 0); g.add(bin);
+
+  // Floodlight
+  const flood = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.3), matDark);
+  flood.position.set(0, 20, 0); g.add(flood);
+  const floodLight = new THREE.SpotLight(0xfff0d0, 2.5, 60, 0.7, 0.4, 1);
+  floodLight.position.set(0, 20, 0);
+  floodLight.target.position.set(10, 0, 0);
+  g.add(floodLight); g.add(floodLight.target);
+
   return g;
 }
 
 function makeDebris(seedX, seedZ, n) {
   const g = new THREE.Group();
-  const geos = [new THREE.BoxGeometry(2, 1, 1.4), new THREE.CylinderGeometry(0.6, 0.8, 2, 6), new THREE.BoxGeometry(3, 0.6, 0.8)];
-  const mats = [matGold, matMetal, matRust, matDark];
+  const geos = [
+    new THREE.BoxGeometry(2.4, 1.1, 1.4),
+    new THREE.CylinderGeometry(0.7, 0.9, 2.2, 6),
+    new THREE.BoxGeometry(3.2, 0.5, 0.8),
+    new THREE.SphereGeometry(0.8, 8, 6),
+    new THREE.ConeGeometry(0.6, 1.6, 6),
+    new THREE.TorusGeometry(0.7, 0.2, 4, 10),
+  ];
+  const mats = [matGold, matMetal, matRust, matDark, matDarkMetal];
   const rng = mulberry32(seedX * 31 + seedZ * 7);
   for (let i = 0; i < n; i++) {
     const g1 = geos[Math.floor(rng() * geos.length)];
@@ -383,8 +902,10 @@ function makeDebris(seedX, seedZ, n) {
     const rz = seedZ + (rng() - 0.5) * 18;
     o.position.set(rx, groundHeight(rx, rz) + 0.3 + rng() * 0.6, rz);
     o.rotation.y = rng() * Math.PI * 2;
-    o.rotation.x = (rng() - 0.5) * 0.3;
-    o.rotation.z = (rng() - 0.5) * 0.3;
+    o.rotation.x = (rng() - 0.5) * 0.4;
+    o.rotation.z = (rng() - 0.5) * 0.4;
+    const s = 0.7 + rng() * 0.8;
+    o.scale.set(s, s, s);
     o.castShadow = true; o.receiveShadow = true;
     g.add(o);
   }
@@ -395,143 +916,288 @@ function mulberry32(a) {
   return function () { let t = a += 0x6D2B79F5; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
 
-// ===================== UNITS =====================
+// ===================== UNITS (DETAILED) =====================
 function makeScoutBike() {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 1), matRust);
-  body.position.y = 0.7; body.castShadow = true; g.add(body);
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.8), matDark);
-  cab.position.set(-0.3, 1.1, 0); g.add(cab);
-  // Wheels
-  for (const dx of [-1, 1]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 1.1, 10), matDarkMetal);
-    w.rotation.z = Math.PI / 2;
-    w.position.set(dx * 0.9, 0.4, 0);
-    g.add(w);
+  // Chassis
+  const chassis = new THREE.Mesh(roundedBox(2.6, 0.5, 1.0, 0.1), matRust);
+  chassis.rotation.x = -Math.PI / 2;
+  chassis.position.y = 0.75; chassis.castShadow = true;
+  g.add(chassis);
+  // Fairing
+  const fairing = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), matDark);
+  fairing.scale.set(1.2, 0.5, 0.8);
+  fairing.position.set(0.9, 1.0, 0); fairing.castShadow = true;
+  g.add(fairing);
+  // Driver seat + rider silhouette
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.15, 0.6), matDarkMetal);
+  seat.position.set(-0.2, 1.1, 0); g.add(seat);
+  // Rider
+  const rider = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.6, 0.35), matRustDeep);
+  rider.position.set(-0.3, 1.5, 0); rider.castShadow = true;
+  g.add(rider);
+  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), matDark);
+  helm.position.set(-0.3, 1.9, 0); g.add(helm);
+  // Front fork
+  const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.8), matDarkMetal);
+  fork.position.set(1.0, 0.5, 0); fork.rotation.z = 0.2;
+  g.add(fork);
+  // Wheels (thicker, tires + rims)
+  for (const dx of [-1.0, 1.0]) {
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.17, 6, 14), matRubber);
+    tire.rotation.y = Math.PI / 2; tire.position.set(dx, 0.5, 0); tire.castShadow = true;
+    g.add(tire);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.25, 10), matMetal);
+    rim.rotation.z = Math.PI / 2;
+    rim.position.set(dx, 0.5, 0);
+    g.add(rim);
+    // Spokes
+    for (let i = 0; i < 6; i++) {
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.06), matDarkMetal);
+      sp.position.set(dx, 0.5, 0);
+      sp.rotation.z = (i / 6) * Math.PI * 2;
+      g.add(sp);
+    }
   }
   // Antenna
-  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5), matDark);
-  ant.position.set(-0.3, 1.8, 0); g.add(ant);
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.8), matDark);
+  ant.position.set(-0.6, 2.0, 0); g.add(ant);
+  const antTip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), matEmitRed);
+  antTip.position.set(-0.6, 2.9, 0); g.add(antTip);
   // Headlight
-  const hl = new THREE.Mesh(new THREE.SphereGeometry(0.15, 6, 6), new THREE.MeshStandardMaterial({ color: 0xffffee, emissive: 0xffee88, emissiveIntensity: 2.5 }));
-  hl.position.set(1.2, 0.8, 0); g.add(hl);
+  const hl = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffffee, emissive: 0xffee88, emissiveIntensity: 3.2 }));
+  hl.position.set(1.25, 0.9, 0); g.add(hl);
+  // Exhaust pipe
+  const exh = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.9, 6), matDarkMetal);
+  exh.position.set(-1.3, 0.55, 0.35); exh.rotation.z = Math.PI / 2 - 0.2;
+  g.add(exh);
   return g;
 }
 
 function makeConscript() {
   const g = new THREE.Group();
-  // Body
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.8, 0.3), matRust);
-  torso.position.y = 1.1; torso.castShadow = true; g.add(torso);
+  // Torso with chest plate
+  const torso = new THREE.Mesh(roundedBox(0.52, 0.85, 0.32, 0.08), matRust);
+  torso.rotation.x = -Math.PI / 2;
+  torso.position.y = 1.15; torso.castShadow = true;
+  g.add(torso);
+  // Chest plate
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.35, 0.1), matDarkMetal);
+  plate.position.set(0, 1.25, 0.2); g.add(plate);
+  // Shoulders
+  for (const dx of [-0.32, 0.32]) {
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), matDark);
+    sh.position.set(dx, 1.55, 0); g.add(sh);
+  }
+  // Arms
+  for (const dx of [-0.32, 0.32]) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.6), matRust);
+    arm.position.set(dx, 1.2, 0); g.add(arm);
+    arm.castShadow = true;
+  }
   // Head
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.9 }));
-  head.position.y = 1.7; head.castShadow = true; g.add(head);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.15), new THREE.MeshStandardMaterial({ color: 0x6a4030, roughness: 0.9 }));
+  neck.position.y = 1.68; g.add(neck);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.9 }));
+  head.position.y = 1.88; head.castShadow = true;
+  g.add(head);
   // Helmet
-  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), matDark);
-  helm.position.y = 1.8; g.add(helm);
-  // Legs
-  for (const dx of [-0.14, 0.14]) {
-    const l = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.7, 0.2), matDark);
-    l.position.set(dx, 0.35, 0); l.castShadow = true; g.add(l);
+  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.23, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2.1), matDark);
+  helm.position.y = 1.92; helm.castShadow = true;
+  g.add(helm);
+  const helmRim = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.04, 4, 12), matDarkMetal);
+  helmRim.rotation.x = Math.PI / 2; helmRim.position.y = 1.82; g.add(helmRim);
+  // Goggles
+  const gog = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.07, 0.03), matDarkMetal);
+  gog.position.set(0, 1.86, 0.17); g.add(gog);
+  // Legs with boots
+  for (const dx of [-0.13, 0.13]) {
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.6, 0.22), matDark);
+    l.position.set(dx, 0.4, 0); l.castShadow = true; g.add(l);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.32), matDarkMetal);
+    boot.position.set(dx, 0.1, 0.04); g.add(boot);
   }
   // Rifle
-  const r = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.08, 0.08), matDarkMetal);
-  r.position.set(0.3, 1.2, 0.15); g.add(r);
+  const r = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.09), matDarkMetal);
+  r.position.set(0.3, 1.25, 0.22); g.add(r);
+  const rGrip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.12), matDark);
+  rGrip.position.set(0.1, 1.15, 0.22); g.add(rGrip);
+  const rMag = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.1), matDark);
+  rMag.position.set(0.25, 1.08, 0.22); g.add(rMag);
+  // Backpack
+  const pack = new THREE.Mesh(roundedBox(0.38, 0.45, 0.2, 0.05), matDark);
+  pack.rotation.x = -Math.PI / 2;
+  pack.position.set(0, 1.25, -0.22); pack.castShadow = true;
+  g.add(pack);
   return g;
 }
 
 function makeHalfTrack() {
   const g = new THREE.Group();
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 2), matMetal);
-  hull.position.y = 1.1; hull.castShadow = true; g.add(hull);
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 1.6), matDark);
-  cab.position.set(-1.1, 2.0, 0); g.add(cab);
-  // Front wheels
-  for (const dz of [-1, 1]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.4, 10), matDarkMetal);
-    w.rotation.z = Math.PI / 2;
-    w.position.set(1.5, 0.5, dz * 0.9);
-    g.add(w);
-  }
-  // Tracks (strips)
-  for (const dz of [-1, 1]) {
-    const t = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.7, 0.35), matDarkMetal);
-    t.position.set(-0.4, 0.5, dz * 0.9);
-    g.add(t);
-    // Track wheels
-    for (let i = 0; i < 4; i++) {
-      const tw = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.3, 8), matDark);
-      tw.rotation.z = Math.PI / 2;
-      tw.position.set(-1.4 + i * 0.8, 0.5, dz * 0.9);
-      g.add(tw);
-    }
-  }
-  // Turret
-  const turret = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 1), matDark);
-  turret.position.set(0.5, 2.0, 0); g.add(turret);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.6), matDarkMetal);
-  barrel.rotation.z = Math.PI / 2;
-  barrel.position.set(1.4, 2.0, 0); g.add(barrel);
+  // Hull
+  const hull = new THREE.Mesh(roundedBox(4.5, 1.3, 2.2, 0.2), matMetal);
+  hull.rotation.x = -Math.PI / 2;
+  hull.position.y = 1.2; hull.castShadow = true;
+  g.add(hull);
   // Owner stripe
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.15, 2.1), matRust);
-  stripe.position.y = 1.65; g.add(stripe);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.2, 2.3), matRust);
+  stripe.position.y = 1.75; g.add(stripe);
+  // Front angled plate
+  const prow = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.2, 2.1), matDarkMetal);
+  prow.position.set(2.3, 1.2, 0); prow.rotation.z = -0.3; g.add(prow);
+  // Cab
+  const cab = new THREE.Mesh(roundedBox(1.6, 1.1, 1.8, 0.15), matDark);
+  cab.rotation.x = -Math.PI / 2;
+  cab.position.set(-1.1, 2.3, 0); cab.castShadow = true;
+  g.add(cab);
+  // Cab windows
+  const cabW = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.1), matGlass);
+  cabW.position.set(-0.3, 2.4, 0); g.add(cabW);
+  // Hatch
+  const hatch = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.15, 10), matDark);
+  hatch.position.set(-1.5, 2.95, 0); g.add(hatch);
+  // Front wheels
+  for (const dz of [-1.05, 1.05]) {
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.2, 6, 14), matRubber);
+    tire.rotation.y = Math.PI / 2; tire.position.set(1.7, 0.55, dz); tire.castShadow = true;
+    g.add(tire);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.3, 10), matMetal);
+    rim.rotation.z = Math.PI / 2; rim.position.set(1.7, 0.55, dz); g.add(rim);
+  }
+  // Tracked rear
+  for (const dz of [-1.05, 1.05]) {
+    // Track housing
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.85, 0.42), matDarkMetal);
+    housing.position.set(-0.6, 0.55, dz); housing.castShadow = true;
+    g.add(housing);
+    // Road wheels
+    for (let i = 0; i < 5; i++) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.3, 10), matDark);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(-2.1 + i * 0.8, 0.45, dz); g.add(w);
+    }
+    // Drive sprocket at front
+    const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.32, 10), matDarkMetal);
+    sp.rotation.z = Math.PI / 2;
+    sp.position.set(0.9, 0.5, dz); g.add(sp);
+    // Track top
+    const topT = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.15, 0.38), matDark);
+    topT.position.set(-0.6, 0.95, dz); g.add(topT);
+  }
+  // Turret + gun shield
+  const turret = new THREE.Mesh(roundedBox(1.4, 0.55, 1.2, 0.12), matDark);
+  turret.rotation.x = -Math.PI / 2;
+  turret.position.set(0.5, 2.3, 0); turret.castShadow = true;
+  g.add(turret);
+  const shield = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 1.3), matMetal);
+  shield.position.set(1.15, 2.4, 0); g.add(shield);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.8, 8), matDarkMetal);
+  barrel.rotation.z = Math.PI / 2;
+  barrel.position.set(1.7, 2.4, 0); g.add(barrel);
+  const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.3, 8), matDark);
+  muzzle.rotation.z = Math.PI / 2;
+  muzzle.position.set(2.65, 2.4, 0); g.add(muzzle);
+  // Antenna
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2), matDark);
+  ant.position.set(-1.8, 3.5, 0.7); g.add(ant);
+  // Side storage
+  for (const dz of [-1.3, 1.3]) {
+    const box = new THREE.Mesh(roundedBox(0.8, 0.5, 0.3, 0.05), matMetalPaint);
+    box.rotation.x = -Math.PI / 2;
+    box.position.set(-0.5, 1.9, dz); g.add(box);
+  }
   return g;
 }
 
 function makeDozer() {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.2, 1.8), matRust);
-  body.position.y = 1.2; body.castShadow = true; g.add(body);
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.2, 2.6), matDarkMetal);
-  blade.position.set(1.8, 0.8, 0); g.add(blade);
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.0, 1.4), matDark);
-  cab.position.set(-0.4, 2.2, 0); g.add(cab);
-  for (const dz of [-1, 1]) {
-    const t = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.8, 0.5), matDarkMetal);
-    t.position.set(0, 0.4, dz * 0.9); g.add(t);
+  // Hull
+  const body = new THREE.Mesh(roundedBox(3.2, 1.3, 2, 0.2), matRust);
+  body.rotation.x = -Math.PI / 2;
+  body.position.y = 1.35; body.castShadow = true;
+  g.add(body);
+  // Front blade with hydraulics
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5, 2.9), matDarkMetal);
+  blade.position.set(2.0, 0.9, 0); blade.castShadow = true;
+  g.add(blade);
+  // Hydraulic arms to blade
+  for (const dz of [-0.7, 0.7]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.15, 0.2), matMetal);
+    arm.position.set(1.0, 0.9, dz); g.add(arm);
+    const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1, 6), matGold);
+    piston.rotation.z = Math.PI / 2;
+    piston.position.set(0.8, 1.3, dz); g.add(piston);
   }
+  // Cab
+  const cab = new THREE.Mesh(roundedBox(1.3, 1.1, 1.5, 0.15), matDark);
+  cab.rotation.x = -Math.PI / 2;
+  cab.position.set(-0.4, 2.4, 0); cab.castShadow = true;
+  g.add(cab);
+  const cabW = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 0.1), matGlass);
+  cabW.position.set(0.2, 2.5, 0); g.add(cabW);
+  // Tracks
+  for (const dz of [-1, 1]) {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.9, 0.55), matDarkMetal);
+    t.position.set(0, 0.45, dz); g.add(t);
+    for (let i = 0; i < 4; i++) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.5, 10), matDark);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(-1.1 + i * 0.75, 0.42, dz); g.add(w);
+    }
+  }
+  // Roll cage top
+  const cage = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.1, 1.5), matDarkMetal);
+  cage.position.set(-0.4, 3.15, 0); g.add(cage);
+  // Exhaust stack
+  const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1.2, 8), matDarkMetal);
+  ex.position.set(0.5, 2.7, 0.85); g.add(ex);
   return g;
 }
 
 // ===================== PLACE EVERYTHING =====================
-// Core base on the plateau at origin
 const hq = makeHQ();
 hq.position.set(0, groundHeight(0, 0), 0);
 scene.add(hq);
 
 const barracks = makeBarracks();
-barracks.position.set(-28, groundHeight(-28, 14), 14);
+barracks.position.set(-32, groundHeight(-32, 16), 16);
 barracks.rotation.y = -0.3;
 scene.add(barracks);
 
 const factory = makeFactory();
-factory.position.set(24, groundHeight(24, -22), -22);
+factory.position.set(26, groundHeight(26, -24), -24);
 factory.rotation.y = 0.4;
 scene.add(factory);
 
 const mine = makeMineTower();
-mine.position.set(55, groundHeight(55, 10), 10);
+mine.position.set(58, groundHeight(58, 10), 10);
 mine.rotation.y = -1.1;
 scene.add(mine);
 
-// Debris field east of mine
 const debrisFields = [
-  makeDebris(55, 10, 18),
-  makeDebris(66, 22, 10),
-  makeDebris(48, -4, 8),
+  makeDebris(58, 10, 24),
+  makeDebris(68, 24, 12),
+  makeDebris(50, -4, 10),
+  makeDebris(72, 6, 8),
 ];
 for (const d of debrisFields) scene.add(d);
 
-// Supply outposts
-for (let i = 0; i < 3; i++) {
+// Supply posts
+for (let i = 0; i < 4; i++) {
   const o = new THREE.Group();
-  const pyl = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, 4), matDark);
-  pyl.position.y = 2; pyl.castShadow = true;
+  const pyl = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 5, 6), matDark);
+  pyl.position.y = 2.5; pyl.castShadow = true;
   o.add(pyl);
-  const light = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 8), new THREE.MeshStandardMaterial({ color: 0xff3000, emissive: 0xff2000, emissiveIntensity: 2 }));
-  light.position.y = 4.2; o.add(light); light.name = 'warn';
-  const a = (i / 3) * Math.PI * 2;
-  const r = 38;
+  // Flared top
+  const top = new THREE.Mesh(new THREE.ConeGeometry(0.8, 0.8, 6), matDarkMetal);
+  top.position.y = 5.3; o.add(top);
+  const light = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8), matEmitRed);
+  light.position.y = 5.8; o.add(light); light.name = 'warn';
+  // Base
+  const bse = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.3, 8), matConcreteDk);
+  bse.position.y = 0.15; o.add(bse);
+  const a = (i / 4) * Math.PI * 2 + Math.PI / 8;
+  const r = 42;
   o.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
   o.position.y = groundHeight(o.position.x, o.position.z);
   scene.add(o);
@@ -550,58 +1216,51 @@ function spawnUnit(ctor, x, z, patrol) {
   return data;
 }
 
-// 2 scout bikes patrolling the base perimeter
 spawnUnit(makeScoutBike, 32, 28, { r: 36, kind: 'orbit' });
 spawnUnit(makeScoutBike, -30, -30, { r: 36, kind: 'orbit', offset: Math.PI });
-
-// 1 half-track guarding factory
-const ht = spawnUnit(makeHalfTrack, 20, -14, null);
+const ht = spawnUnit(makeHalfTrack, 22, -16, null);
 ht.mesh.rotation.y = -0.6;
-
-// Conscript squad doing drills in front of barracks
 for (let i = 0; i < 8; i++) {
-  const cx = -28 + (i % 4 - 1.5) * 1.6;
-  const cz = 22 + Math.floor(i / 4) * 1.6;
+  const cx = -32 + (i % 4 - 1.5) * 1.6;
+  const cz = 24 + Math.floor(i / 4) * 1.8;
   const c = spawnUnit(makeConscript, cx, cz, null);
   c.mesh.rotation.y = -0.3;
   c.drill = true;
 }
+const dozer = spawnUnit(makeDozer, 42, 8, { kind: 'path', path: [{x:58,z:12},{x:40,z:8},{x:24,z:-20},{x:40,z:8}] });
+dozer.speed = 5.5;
 
-// Dozer hauling debris to factory
-const dozer = spawnUnit(makeDozer, 42, 8, { kind: 'path', path: [{x:55,z:12},{x:40,z:8},{x:22,z:-18},{x:40,z:8}] });
-dozer.speed = 6;
-
-// ===================== EFFECTS: SMOKE + DUST + PARTICLES =====================
+// ===================== SMOKE / DUST =====================
 const smokeTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d');
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,255,255,0.8)');
-  grad.addColorStop(0.5, 'rgba(255,255,255,0.3)');
+  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,0.35)');
   grad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 })();
 
-function makeSmokeSystem(origin, color = 0xaaaaaa) {
+function makeSmokeSystem(origin, color = 0xaaaaaa, size = 4) {
   const geom = new THREE.BufferGeometry();
-  const N = 28;
+  const N = 34;
   const pos = new Float32Array(N * 3), life = new Float32Array(N);
   for (let i = 0; i < N; i++) { pos[i*3]=origin.x; pos[i*3+1]=origin.y; pos[i*3+2]=origin.z; life[i]=Math.random()*3; }
   geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const mat = new THREE.PointsMaterial({ size: 3.5, map: smokeTex, color, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.NormalBlending });
+  const mat = new THREE.PointsMaterial({ size, map: smokeTex, color, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.NormalBlending });
   const pts = new THREE.Points(geom, mat);
   scene.add(pts);
   return { pts, pos, life, origin };
 }
 const smokes = [];
-// HQ vents smoke
-for (const v of hq.userData.ventPositions) {
-  smokes.push(makeSmokeSystem({ x: v.x, y: v.y, z: v.z }, 0xcccccc));
-}
-// Factory smokestacks
+for (const v of hq.userData.ventPositions) smokes.push(makeSmokeSystem({ x: v.x, y: v.y, z: v.z }, 0xbbbbbb, 4.5));
+// Factory smokestacks (world positions)
 for (let i = 0; i < 3; i++) {
-  smokes.push(makeSmokeSystem({ x: 24 + (i - 1) * 7 * Math.cos(0.4) + Math.sin(0.4) * 5, y: 12, z: -22 + (i - 1) * 7 * Math.sin(0.4) - 5 * Math.cos(0.4) }, 0x999999));
+  const lx = -8 + i * 8, ly = 14, lz = -6;
+  const wx = factory.position.x + lx * Math.cos(factory.rotation.y) - lz * Math.sin(factory.rotation.y);
+  const wz = factory.position.z + lx * Math.sin(factory.rotation.y) + lz * Math.cos(factory.rotation.y);
+  smokes.push(makeSmokeSystem({ x: wx, y: ly, z: wz }, 0x999999, 5));
 }
 
 function updateSmoke(dt) {
@@ -616,26 +1275,21 @@ function updateSmoke(dt) {
         posArr[i*3+2] = s.origin.z + (Math.random()-0.5)*0.4;
         s.life[i] = 2.5 + Math.random() * 1.5;
       } else {
-        posArr[i*3] += (0.4 + Math.random()*0.1) * dt; // wind east
-        posArr[i*3+1] += (1.1 + Math.random()*0.3) * dt;
-        posArr[i*3+2] += 0.08 * dt;
+        posArr[i*3] += (0.6 + Math.random()*0.2) * dt;
+        posArr[i*3+1] += (1.2 + Math.random()*0.3) * dt;
+        posArr[i*3+2] += 0.1 * dt;
       }
     }
     s.pts.geometry.attributes.position.needsUpdate = true;
   }
 }
 
-// Dust trail for moving units
-function emitDust(x, y, z) {
-  dustEmit.push({ x, y, z, life: 0.8, maxLife: 0.8 });
-}
-const dustEmit = [];
+// Dust trail buffer
 const dustGeom = new THREE.BufferGeometry();
-const DUST_N = 160;
+const DUST_N = 200;
 const dustPos = new Float32Array(DUST_N * 3);
-const dustAlpha = new Float32Array(DUST_N);
 dustGeom.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-const dustMat = new THREE.PointsMaterial({ size: 1.4, map: smokeTex, color: 0xb59a7a, transparent: true, opacity: 0.55, depthWrite: false });
+const dustMat = new THREE.PointsMaterial({ size: 1.6, map: smokeTex, color: 0xc5a07a, transparent: true, opacity: 0.55, depthWrite: false });
 const dustPts = new THREE.Points(dustGeom, dustMat);
 scene.add(dustPts);
 let dustCursor = 0;
@@ -659,11 +1313,10 @@ function updateUnits(dt) {
         const nx = Math.cos(w) * r;
         const nz = Math.sin(w) * r;
         const ny = groundHeight(nx, nz);
-        // Face motion
         const dx = nx - u.mesh.position.x, dz = nz - u.mesh.position.z;
         if (dx * dx + dz * dz > 0.001) u.mesh.rotation.y = Math.atan2(dz, dx);
         u.mesh.position.set(nx, ny, nz);
-        if (Math.random() < 0.6) pushDust(nx - Math.cos(u.mesh.rotation.y) * 1.2, ny + 0.4, nz - Math.sin(u.mesh.rotation.y) * 1.2);
+        if (Math.random() < 0.6) pushDust(nx - Math.cos(u.mesh.rotation.y) * 1.3, ny + 0.4, nz - Math.sin(u.mesh.rotation.y) * 1.3);
       } else if (u.patrol.kind === 'path') {
         const p = u.patrol.path;
         if (u._wp == null) u._wp = 0;
@@ -677,46 +1330,75 @@ function updateUnits(dt) {
           const ny = groundHeight(nx, nz);
           u.mesh.rotation.y = Math.atan2(dz, dx);
           u.mesh.position.set(nx, ny, nz);
-          if (Math.random() < 0.5) pushDust(nx - Math.cos(u.mesh.rotation.y) * 1.5, ny + 0.4, nz - Math.sin(u.mesh.rotation.y) * 1.5);
+          if (Math.random() < 0.5) pushDust(nx - Math.cos(u.mesh.rotation.y) * 1.6, ny + 0.4, nz - Math.sin(u.mesh.rotation.y) * 1.6);
         }
       }
     } else if (u.drill) {
-      // Rhythmic shuffle
-      const sway = Math.sin(tElapsed * 4 + u.phase) * 0.06;
+      const sway = Math.sin(tElapsed * 4 + u.phase) * 0.08;
       u.mesh.position.y = groundHeight(u.mesh.position.x, u.mesh.position.z) + Math.abs(sway);
     }
   }
 }
 
 // ===================== ANIMATED PROPS =====================
+let beaconPhase = 0;
 function animateProps(dt) {
-  // HQ radar dish spin
-  const dish = hq.getObjectByName('dish'); if (dish) dish.rotation.y += dt * 0.5;
-  // Mine warning light pulse
-  mine.traverse(o => {
+  beaconPhase += dt;
+  // Radar spin
+  const radar = hq.getObjectByName('radar'); if (radar) radar.rotation.y += dt * 0.6;
+  // Flag wave
+  const flagMesh = hq.userData.flagMesh;
+  if (flagMesh) {
+    const g = flagMesh.geometry;
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const wave = Math.sin(x * 2 - tElapsed * 4) * 0.12 * (x + 1.5) / 3;
+      pos.setZ(i, wave);
+    }
+    pos.needsUpdate = true;
+  }
+  // Mine arm sway
+  const arm = mine.getObjectByName('arm');
+  if (arm) {
+    arm.rotation.y = Math.sin(tElapsed * 0.25) * 0.6;
+    const hook = mine.getObjectByName('hook');
+    if (hook) {
+      const bob = Math.sin(tElapsed * 1.0) * 1.1;
+      hook.position.y = -4 + bob;
+    }
+    // Pulse beacons on arm
+    arm.traverse(o => {
+      if (o.name === 'warn') {
+        const p = (Math.sin(beaconPhase * 4 + (o.position.x + o.position.y)) + 1) * 0.5;
+        o.scale.setScalar(0.85 + p * 0.3);
+      }
+    });
+  }
+  // Supply post beacons
+  scene.traverse(o => {
     if (o.name === 'warn') {
-      o.scale.setScalar(1 + Math.sin(tElapsed * 4) * 0.2);
+      const p = (Math.sin(beaconPhase * 3 + o.position.x * 0.1) + 1) * 0.5;
+      o.scale.setScalar(0.9 + p * 0.3);
+    }
+    if (o.name === 'beaconR' || o.name === 'beaconB') {
+      const base = o.name === 'beaconB' ? 2.5 : 3.0;
+      o.material.emissiveIntensity = base + Math.sin(beaconPhase * 5) * 1.5;
     }
   });
-  // Mine crane arm sway
-  const arm = mine.getObjectByName('arm');
-  if (arm) arm.rotation.y = Math.sin(tElapsed * 0.3) * 0.5;
-  const hook = mine.getObjectByName('hook');
-  const cable = mine.getObjectByName('cable');
-  if (hook && arm) {
-    const localX = Math.cos(arm.rotation.y) * 10;
-    const localZ = Math.sin(arm.rotation.y) * 10;
-    const bob = Math.sin(tElapsed * 1.2) * 1.2;
-    hook.position.set(localX, 8 + bob, localZ);
-    cable.position.set(localX, 11.5 + bob / 2, localZ);
-    cable.scale.y = 1 - bob * 0.1;
-  }
   // Factory arc light flicker
   factory.traverse(o => {
     if (o.name === 'arcLight') {
-      o.intensity = 1.6 + Math.sin(tElapsed * 30 + Math.random()) * 0.8;
+      o.intensity = 2.5 + Math.sin(tElapsed * 30 + Math.random()) * 1.5;
+    }
+    if (o.name === 'arcPlane') {
+      o.material.opacity = 0.4 + Math.sin(tElapsed * 20) * 0.2;
     }
   });
+  // Gantry trolley slow slide
+  const trolley = factory.getObjectByName('trolley');
+  if (trolley) trolley.position.x = Math.sin(tElapsed * 0.25) * 8;
 }
 
 // ===================== CAMERA CONTROLS =====================
@@ -724,37 +1406,31 @@ const keys = Object.create(null);
 window.addEventListener('keydown', e => { keys[e.code] = true; });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
-// Wheel zoom
 renderer.domElement.addEventListener('wheel', e => {
   e.preventDefault();
   const z = Math.sign(e.deltaY);
   camState.dist = Math.max(45, Math.min(360, camState.dist * (1 + z * 0.1)));
 }, { passive: false });
 
-// Middle-drag rotate
-let dragging = false, lastX = 0, lastY = 0, dragMode = null;
+let dragging = false, lastX = 0, lastY = 0;
 renderer.domElement.addEventListener('mousedown', e => {
-  if (e.button === 1 || (e.button === 0 && e.altKey)) { dragging = true; dragMode = 'rot'; lastX = e.clientX; lastY = e.clientY; e.preventDefault(); }
+  if (e.button === 1 || (e.button === 0 && e.altKey)) { dragging = true; lastX = e.clientX; lastY = e.clientY; e.preventDefault(); }
 });
 window.addEventListener('mouseup', () => { dragging = false; });
 window.addEventListener('mousemove', e => {
   if (!dragging) return;
   const dx = e.clientX - lastX, dy = e.clientY - lastY;
   lastX = e.clientX; lastY = e.clientY;
-  if (dragMode === 'rot') {
-    camState.yaw -= dx * 0.005;
-    camState.pitch = Math.max(0.12, Math.min(1.4, camState.pitch - dy * 0.005));
-  }
+  camState.yaw -= dx * 0.005;
+  camState.pitch = Math.max(0.12, Math.min(1.4, camState.pitch - dy * 0.005));
 });
 
-// Q / E rotate, R reset
-// Space cycle preset shots
 const presets = [
   { yaw: Math.PI * 0.75, pitch: 0.30, dist: 180, target: { x: 0, y: 0, z: 0 }, label: 'OPENING SURVEY' },
   { yaw: Math.PI * 1.15, pitch: 0.18, dist: 70,  target: { x: 0, y: 6, z: 0 }, label: 'HQ GROUND LEVEL' },
-  { yaw: Math.PI * 0.45, pitch: 0.48, dist: 140, target: { x: 24, y: 2, z: -22 }, label: 'FACTORY APPROACH' },
-  { yaw: Math.PI * 0.80, pitch: 0.24, dist: 90,  target: { x: 55, y: 2, z: 10 }, label: 'MINE OPERATIONS' },
-  { yaw: Math.PI * 1.55, pitch: 0.70, dist: 260, target: { x: 0, y: 10, z: -80 }, label: 'STRATEGIC OVERVIEW' },
+  { yaw: Math.PI * 0.45, pitch: 0.48, dist: 140, target: { x: 26, y: 2, z: -24 }, label: 'FACTORY APPROACH' },
+  { yaw: Math.PI * 0.80, pitch: 0.24, dist: 95,  target: { x: 58, y: 2, z: 10 }, label: 'MINE OPERATIONS' },
+  { yaw: Math.PI * 1.55, pitch: 0.70, dist: 280, target: { x: 0, y: 10, z: -80 }, label: 'STRATEGIC OVERVIEW' },
 ];
 let presetIdx = 0;
 function applyPreset(p) {
@@ -763,13 +1439,8 @@ function applyPreset(p) {
   document.getElementById('viewpill').textContent = p.label;
 }
 window.addEventListener('keydown', e => {
-  if (e.code === 'KeyR') {
-    presetIdx = 0; applyPreset(presets[0]);
-  }
-  if (e.code === 'Space') {
-    presetIdx = (presetIdx + 1) % presets.length;
-    applyPreset(presets[presetIdx]);
-  }
+  if (e.code === 'KeyR') { presetIdx = 0; applyPreset(presets[0]); }
+  if (e.code === 'Space') { presetIdx = (presetIdx + 1) % presets.length; applyPreset(presets[presetIdx]); }
 });
 
 function updateCamera(dt) {
@@ -790,11 +1461,18 @@ function updateCamera(dt) {
   applyCamera();
 }
 
-// ===================== RESIZE =====================
+// ===================== POST-PROCESSING =====================
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.7, 0.6, 0.85);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 // ===================== HUD / STATS =====================
@@ -810,18 +1488,16 @@ function loop(now) {
   animateProps(dt);
   updateUnits(dt);
   updateSmoke(dt);
-  // Dust alpha fade (not implemented in points material per vertex — simple visibility)
-  renderer.render(scene, camera);
+  composer.render();
   frames++; fpsClock += dt;
   if (fpsClock > 0.5) { fps = Math.round(frames / fpsClock); frames = 0; fpsClock = 0; statEl.innerHTML = `FPS ${fps}<br>DIST ${camState.dist.toFixed(0)}<br>PITCH ${(camState.pitch * 180 / Math.PI).toFixed(0)}°`; }
   requestAnimationFrame(loop);
 }
 
-// Hide loader once first frame is up
 setTimeout(() => {
   document.getElementById('load').style.display = 'none';
   requestAnimationFrame(loop);
-}, 120);
+}, 150);
 </script>
 </body>
 </html>
