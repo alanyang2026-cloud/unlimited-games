@@ -50,7 +50,7 @@ export const CATEGORIES: { id: GameTag | "all" | "new"; label: string; emoji: st
 /** Game ids added in the last couple of releases — surfaced in the "New" tab. */
 export const NEW_IDS = new Set<string>([
   "arcade-brawl", "feeding-frenzy", "hangman", "minesweeper",
-  "liars-tavern", "potato-bros", "red-front", "abyssal-fronts",
+  "liars-tavern", "potato-bros", "abyssal-fronts",
 ]);
 
 /** The nine canonical classics everybody recognizes — these outrank
@@ -199,16 +199,6 @@ export const GAMES: Game[] = [
     tags: ["casual"],
   },
   {
-    id: "red-front",
-    title: "Red Front",
-    emoji: "⚔️",
-    description: "Mini RTS. Mine crystals, build an army, crush the enemy base.",
-    color: "from-rose-700 to-stone-900",
-    controls: "Drag to box-select · Right-click to move/attack · 1·2·3 to build workers/soldiers/tanks",
-    longDescription: "A pocket-sized real-time strategy game inspired by Red Alert and StarCraft. You command the blue front against a scheming red AI across a small battlefield dotted with ◆ crystal fields. Workers mine, soldiers brawl, tanks shell the enemy from range. Economy, tech-up, and a timing push — the whole RTS loop in matches that last two to five minutes.",
-    tags: ["strategy", "action"],
-  },
-  {
     id: "abyssal-fronts",
     title: "Abyssal Fronts",
     emoji: "🪖",
@@ -319,7 +309,6 @@ const EMBED_MAP: Record<string, string> = {
   "chess": "/games/chess.html",
   "squish": "/games/squish.html",
   "liars-tavern": "/games/liars-tavern.html",
-  "red-front": "/games/red-front.html",
   "abyssal-fronts": "/games/abyssal-fronts.html",
   "potato-bros": "/games/potato-bros.html",
   "rail-runner": "/games/rail-runner.html",
