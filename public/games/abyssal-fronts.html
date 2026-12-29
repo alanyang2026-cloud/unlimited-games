@@ -901,14 +901,23 @@ function initWorld() {
   spawnUnit('scout',     ewx,     ewz, 'enemy');
   spawnUnit('conscript', ewx + 3, ewz, 'enemy');
   // Debris piles - near each base + mid map
-  // Crystal clusters (minerals) — near each base + mid-map
-  placeDebris(14, 15); placeDebris(16, 18);
-  placeDebris(45, 18); placeDebris(42, 15);
-  placeDebris(28, 10); placeDebris(32, 24);
-  placeDebris(20, 26); placeDebris(38, 6);
-  // Gas vents — 2 safe (one near each base) + 2 contested on the central ridge
-  placeVent(18, 13);
-  placeVent(41, 21);
+  // Player base (HQ at tile 10,8): 4 crystal clusters + 2 gas vents on home soil
+  placeDebris(5, 7);
+  placeDebris(10, 4);
+  placeDebris(16, 7);
+  placeDebris(10, 14);
+  placeVent(5, 13);
+  placeVent(16, 13);
+  // Enemy base (HQ at tile 46,23): mirrored 4 crystals + 2 vents
+  placeDebris(54, 24);
+  placeDebris(49, 29);
+  placeDebris(43, 26);
+  placeDebris(49, 20);
+  placeVent(54, 20);
+  placeVent(43, 21);
+  // Central ridge — contested expansion spots
+  placeDebris(28, 15);
+  placeDebris(32, 19);
   placeVent(26, 17);
   placeVent(34, 17);
   // Center camera on player base
