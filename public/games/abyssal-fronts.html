@@ -67,6 +67,7 @@
 <div id="stage">
   <div id="hud">
     <div class="res">⚙ SCRAP <span id="scrap">150</span></div>
+    <div style="color:#6ea5d4">◇ GAS <span id="gas">0</span></div>
     <div class="pop">◈ POP <span id="pop">0/0</span></div>
     <div style="color:#8c6a4a;font-size:11px">RUSTFALL · FORWARD OUTPOST 7</div>
     <div class="clk">T+<span id="clk">0:00</span></div>
@@ -570,33 +571,138 @@ function makeMineTower(owner) {
   return g;
 }
 
-function makeDebris(seedX, seedZ, n, worldX, worldZ) {
+// StarCraft-style crystal cluster. 6-10 tall glowing shards on a dark rock plinth.
+const matCrystal     = new THREE.MeshStandardMaterial({ color: 0xffc080, emissive: 0xd4651a, emissiveIntensity: 1.6, roughness: 0.15, metalness: 0.5 });
+const matCrystalDark = new THREE.MeshStandardMaterial({ color: 0xc08050, emissive: 0x8c3a10, emissiveIntensity: 1.1, roughness: 0.15, metalness: 0.5 });
+const matGasCrystal  = new THREE.MeshStandardMaterial({ color: 0x60e0b0, emissive: 0x30c080, emissiveIntensity: 2.4, roughness: 0.2, metalness: 0.4 });
+
+function makeCrystalCluster(seedX, seedZ, n, worldX, worldZ) {
   const g = new THREE.Group();
-  const geos = [
-    new THREE.BoxGeometry(2.0, 0.9, 1.2),
-    new THREE.CylinderGeometry(0.6, 0.8, 1.8, 6),
-    new THREE.BoxGeometry(2.6, 0.5, 0.8),
-    new THREE.SphereGeometry(0.7, 8, 6),
-    new THREE.ConeGeometry(0.5, 1.4, 6),
-    new THREE.TorusGeometry(0.6, 0.15, 4, 10),
-  ];
-  const mats = [matGold, matMetal, matRust, matDark, matDarkMetal];
   const rng = mulberry32(seedX * 31 + seedZ * 7);
+  // Dark rock plinth
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, 0.6, 8), matConcreteDk);
+  plinth.position.set(worldX, groundHeight(worldX, worldZ) + 0.3, worldZ);
+  plinth.castShadow = true; plinth.receiveShadow = true;
+  g.add(plinth);
+  // Shards — tall, angled, two-tone orange/amber glow (fits rust-era palette)
   for (let i = 0; i < n; i++) {
-    const g1 = geos[Math.floor(rng() * geos.length)];
-    const m = mats[Math.floor(rng() * mats.length)];
-    const o = new THREE.Mesh(g1, m);
-    const rx = worldX + (rng() - 0.5) * 12;
-    const rz = worldZ + (rng() - 0.5) * 12;
-    o.position.set(rx, groundHeight(rx, rz) + 0.3 + rng() * 0.4, rz);
-    o.rotation.y = rng() * Math.PI * 2;
-    o.rotation.x = (rng() - 0.5) * 0.3;
-    o.rotation.z = (rng() - 0.5) * 0.3;
-    const s = 0.65 + rng() * 0.6;
-    o.scale.set(s, s, s);
-    o.castShadow = true; o.receiveShadow = true;
-    g.add(o);
+    const h = 1.2 + rng() * 2.2;
+    const r = 0.25 + rng() * 0.3;
+    const faces = 4 + Math.floor(rng() * 2);  // 4-5 sided = crystalline
+    const geo = new THREE.ConeGeometry(r, h, faces);
+    const mat = rng() > 0.4 ? matCrystal : matCrystalDark;
+    const m = new THREE.Mesh(geo, mat);
+    const ang = rng() * Math.PI * 2;
+    const dist = rng() * 1.8;
+    const rx = worldX + Math.cos(ang) * dist;
+    const rz = worldZ + Math.sin(ang) * dist;
+    m.position.set(rx, groundHeight(rx, rz) + h / 2 + 0.5, rz);
+    // Lean outward from cluster center
+    const leanX = Math.cos(ang) * (0.1 + rng() * 0.25);
+    const leanZ = Math.sin(ang) * (0.1 + rng() * 0.25);
+    m.rotation.set(leanZ, rng() * Math.PI * 2, -leanX);
+    m.castShadow = true; m.receiveShadow = true;
+    g.add(m);
   }
+  return g;
+}
+
+// StarCraft-style gas vent: dark crater with green-cyan crystals glowing in the pit.
+function makeGasVent(worldX, worldZ) {
+  const g = new THREE.Group();
+  const y = groundHeight(worldX, worldZ);
+  // Raised rim ring (dark stone)
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.5, 6, 20), matConcreteDk);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.set(worldX, y + 0.25, worldZ);
+  rim.castShadow = true; rim.receiveShadow = true;
+  g.add(rim);
+  // Dark pit interior
+  const pit = new THREE.Mesh(new THREE.CircleGeometry(2.1, 20), matDarkMetal);
+  pit.rotation.x = -Math.PI / 2;
+  pit.position.set(worldX, y + 0.1, worldZ);
+  g.add(pit);
+  // Inner glowing crystals
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const r = 0.9 + Math.random() * 0.4;
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 4), matGasCrystal);
+    c.position.set(worldX + Math.cos(a) * r, y + 0.55, worldZ + Math.sin(a) * r);
+    c.rotation.set((Math.random()-0.5)*0.4, Math.random()*Math.PI*2, (Math.random()-0.5)*0.4);
+    g.add(c);
+  }
+  // Central bigger shard
+  const core = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.3, 5), matGasCrystal);
+  core.position.set(worldX, y + 0.75, worldZ); core.castShadow = true;
+  g.add(core);
+  // Soft point light for ambience
+  const glow = new THREE.PointLight(0x30c080, 2, 14, 2);
+  glow.position.set(worldX, y + 2, worldZ);
+  g.add(glow);
+  return g;
+}
+
+// Refinery sits ON the gas vent (like SC Refinery / Assimilator).
+function makeRefinery(owner) {
+  const T = teamMats(owner);
+  const g = new THREE.Group();
+  // Hex concrete pad
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 6.0, 1.0, 6), matConcrete);
+  pad.position.y = 0.5; pad.castShadow = true; pad.receiveShadow = true;
+  g.add(pad);
+  // Four support legs
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const leg = new THREE.Mesh(roundedBox(0.9, 3, 0.9, 0.12), matDarkMetal);
+    leg.rotation.x = -Math.PI / 2;
+    leg.position.set(Math.cos(a) * 3.6, 2.5, Math.sin(a) * 3.6);
+    leg.castShadow = true;
+    g.add(leg);
+  }
+  // Main tank
+  const tank = new THREE.Mesh(chamferCylinder(2.6, 3.0, 4, 12), matMetalPaint);
+  tank.position.y = 5; tank.castShadow = true;
+  g.add(tank);
+  // Panel seams on tank
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.8, 0.1), matDarkMetal);
+    seam.position.set(Math.cos(a) * 2.95, 5, Math.sin(a) * 2.95);
+    seam.lookAt(0, 5, 0);
+    g.add(seam);
+  }
+  // Glass band glowing cyan (shows gas level)
+  const matGasWindow = new THREE.MeshStandardMaterial({ color: 0x60e0b0, emissive: 0x30c080, emissiveIntensity: 2.0, roughness: 0.15, metalness: 0.6, transparent: true, opacity: 0.85 });
+  const gasBand = new THREE.Mesh(new THREE.CylinderGeometry(2.95, 2.95, 0.7, 20), matGasWindow);
+  gasBand.position.y = 5;
+  g.add(gasBand);
+  // Dome cap
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(2.8, 16, 10, 0, Math.PI*2, 0, Math.PI/2.2), matMetal);
+  cap.position.y = 7; cap.castShadow = true;
+  g.add(cap);
+  // Top exhaust pipe
+  const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, 2.4, 8), matDarkMetal);
+  vent.position.y = 8.5; vent.castShadow = true;
+  g.add(vent);
+  // Pipes going down into the vent crater
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.4, 6), matDark);
+    pipe.position.set(Math.cos(a) * 1.4, 1.5, Math.sin(a) * 1.4);
+    g.add(pipe);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), matDarkMetal);
+    elbow.position.set(Math.cos(a) * 1.4, 2.7, Math.sin(a) * 1.4);
+    g.add(elbow);
+  }
+  // Team stripe ring
+  const stripe = new THREE.Mesh(new THREE.TorusGeometry(3.05, 0.18, 4, 24), T.rust);
+  stripe.rotation.x = Math.PI / 2;
+  stripe.position.y = 3.3;
+  g.add(stripe);
+  // Status beacon on cap
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), matEmitRed);
+  beacon.position.y = 9.9; beacon.name = 'warn';
+  g.add(beacon);
   return g;
 }
 function mulberry32(a){return function(){let t=a+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
@@ -680,15 +786,16 @@ function makeHalfTrack(owner) {
 //  GAME SPECS
 // ========================================================================
 const UNITS = {
-  scout:     { name: 'Scout Bike',  hp: 55,  speed: 14, sight: 9,  range: 16, dmg: 6,  fireRate: 2.0, cost: 35,  build: 4,  pop: 1, make: makeScoutBike,  desc: 'Fast recon. Wide sight. Weak armour.' },
-  conscript: { name: 'Conscript',   hp: 80,  speed: 6,  sight: 7,  range: 22, dmg: 9,  fireRate: 1.2, cost: 50,  build: 6,  pop: 1, make: makeConscript,  desc: 'Basic rifleman. Cheap, massable.' },
-  halftrack: { name: 'Half-Track',  hp: 220, speed: 9,  sight: 8,  range: 28, dmg: 18, fireRate: 0.9, cost: 100, build: 10, pop: 2, make: makeHalfTrack,  desc: 'Armoured. Good vs infantry and buildings.' },
+  scout:     { name: 'Scout Bike',  hp: 55,  speed: 14, sight: 9,  range: 16, dmg: 6,  fireRate: 2.0, cost: 35,  gasCost: 0,  build: 4,  pop: 1, make: makeScoutBike,  desc: 'Fast recon. Wide sight. Weak armour.' },
+  conscript: { name: 'Conscript',   hp: 80,  speed: 6,  sight: 7,  range: 22, dmg: 9,  fireRate: 1.2, cost: 50,  gasCost: 0,  build: 6,  pop: 1, make: makeConscript,  desc: 'Basic rifleman. Cheap, massable.' },
+  halftrack: { name: 'Half-Track',  hp: 220, speed: 9,  sight: 8,  range: 28, dmg: 18, fireRate: 0.9, cost: 100, gasCost: 50, build: 10, pop: 2, make: makeHalfTrack,  desc: 'Armoured. Costs gas. Good vs infantry and buildings.' },
 };
 const BLD = {
-  hq:       { name: 'Headquarters',   hp: 1800, w: 4, h: 4, produces: ['scout'],     popCap: 6, make: makeHQ,       desc: 'Command. Builds Scout Bikes. Defend at all costs.' },
-  mine:     { name: 'Scrap Mine',     hp: 500,  w: 3, h: 3, cost: 75,  build: 7,     popCap: 0, make: makeMineTower, desc: '+2 scrap/sec per adjacent debris pile.' },
-  barracks: { name: 'Barracks',       hp: 800,  w: 3, h: 3, cost: 150, build: 10,    produces: ['conscript'], popCap: 4, make: makeBarracks, desc: 'Trains Conscripts.' },
-  factory:  { name: 'Vehicle Factory',hp: 1100, w: 4, h: 3, cost: 250, build: 14,    produces: ['halftrack'], popCap: 4, make: makeFactory,  desc: 'Builds Half-Tracks.' },
+  hq:       { name: 'Headquarters',    hp: 1800, w: 4, h: 4, produces: ['scout'],     popCap: 6, make: makeHQ,        desc: 'Command. Builds Scout Bikes. Defend at all costs.' },
+  mine:     { name: 'Scrap Mine',      hp: 500,  w: 3, h: 3, cost: 75,  gasCost: 0,  build: 7,  popCap: 0, make: makeMineTower, desc: '+2 scrap/sec per adjacent debris pile.' },
+  refinery: { name: 'Gas Refinery',    hp: 550,  w: 3, h: 3, cost: 100, gasCost: 0,  build: 8,  popCap: 0, make: makeRefinery,  desc: 'Must sit on a cyan ◇ vent. +1.5 gas/sec.' },
+  barracks: { name: 'Barracks',        hp: 800,  w: 3, h: 3, cost: 150, gasCost: 0,  build: 10, produces: ['conscript'], popCap: 4, make: makeBarracks, desc: 'Trains Conscripts.' },
+  factory:  { name: 'Vehicle Factory', hp: 1100, w: 4, h: 3, cost: 250, gasCost: 50, build: 14, produces: ['halftrack'], popCap: 4, make: makeFactory,  desc: 'Builds Half-Tracks. Costs gas to raise.' },
 };
 
 // ========================================================================
@@ -697,10 +804,11 @@ const BLD = {
 const S = {
   t: 0, running: false, over: null,
   units: [], buildings: [], shots: [], fx: [],
-  debrisPiles: [],   // { tx, ty, amt, mesh }
-  player: { scrap: 150, pop: 0, popCap: 0, color: 0xd47230 },
-  enemy:  { scrap: 150, pop: 0, popCap: 0, color: 0x6ea5d4 },
-  ai: { nextWave: 100, waveNo: 0, builtMine:false, builtBar:false, builtFact:false, scoutSent:false, builtMine2:false },
+  debrisPiles: [],   // { tx, ty, amt, mesh } — crystal clusters (minerals)
+  vents: [],         // { tx, ty, amt, mesh } — gas vents (refinery sits on these)
+  player: { scrap: 150, gas: 0, pop: 0, popCap: 0, color: 0xd47230 },
+  enemy:  { scrap: 150, gas: 0, pop: 0, popCap: 0, color: 0x6ea5d4 },
+  ai: { nextWave: 100, waveNo: 0, builtMine:false, builtBar:false, builtFact:false, builtRef:false, scoutSent:false, builtMine2:false },
   sel: [], selecting: null, buildMode: null,
   nextId: 1, mouse: { x:0, y:0 },
   selRings: new Map(),
@@ -761,9 +869,15 @@ function spawnUnit(type, wx, wz, owner) {
 }
 function placeDebris(tx, ty) {
   const [wx, wz] = tileToWorld(tx, ty);
-  const mesh = makeDebris(tx, ty, 10, wx, wz);
+  const mesh = makeCrystalCluster(tx, ty, 8, wx, wz);
   scene.add(mesh);
-  S.debrisPiles.push({ tx, ty, amt: 500, max: 500, mesh, x: wx, z: wz });
+  S.debrisPiles.push({ tx, ty, amt: 800, max: 800, mesh, x: wx, z: wz });
+}
+function placeVent(tx, ty) {
+  const [wx, wz] = tileToWorld(tx, ty);
+  const mesh = makeGasVent(wx, wz);
+  scene.add(mesh);
+  S.vents.push({ tx, ty, amt: 1600, max: 1600, mesh, x: wx, z: wz });
 }
 
 // ========================================================================
@@ -787,10 +901,16 @@ function initWorld() {
   spawnUnit('scout',     ewx,     ewz, 'enemy');
   spawnUnit('conscript', ewx + 3, ewz, 'enemy');
   // Debris piles - near each base + mid map
+  // Crystal clusters (minerals) — near each base + mid-map
   placeDebris(14, 15); placeDebris(16, 18);
   placeDebris(45, 18); placeDebris(42, 15);
   placeDebris(28, 10); placeDebris(32, 24);
   placeDebris(20, 26); placeDebris(38, 6);
+  // Gas vents — 2 safe (one near each base) + 2 contested on the central ridge
+  placeVent(18, 13);
+  placeVent(41, 21);
+  placeVent(26, 17);
+  placeVent(34, 17);
   // Center camera on player base
   const [cx, cz] = tileToWorld(pStart.tx + 2, pStart.ty + 2);
   camTarget.set(cx, 2, cz);
@@ -847,7 +967,7 @@ function spawnFX(x, y, z, kind) {
 function update(dt) {
   S.t += dt;
   updateFog();
-  // Mine income
+  // Mine income (crystal clusters)
   for (const b of S.buildings) {
     if (b.type !== 'mine' || b.building) continue;
     for (const d of S.debrisPiles) {
@@ -859,6 +979,20 @@ function update(dt) {
         const owner = b.owner === 'player' ? S.player : S.enemy;
         owner.scrap += take;
         if (d.amt <= 0 && d.mesh.parent) { scene.remove(d.mesh); d.amt = 0; }
+      }
+    }
+  }
+  // Refinery income (gas vents) — refinery must be centred on the vent
+  for (const b of S.buildings) {
+    if (b.type !== 'refinery' || b.building) continue;
+    for (const v of S.vents) {
+      if (v.amt <= 0) continue;
+      const dx = v.tx - (b.tx + b.w/2), dy = v.ty - (b.ty + b.h/2);
+      if (Math.abs(dx) <= 1.2 && Math.abs(dy) <= 1.2) {
+        const take = Math.min(1.5 * dt, v.amt);
+        v.amt -= take;
+        const owner = b.owner === 'player' ? S.player : S.enemy;
+        owner.gas += take;
       }
     }
   }
@@ -1039,13 +1173,16 @@ function updateAI(dt) {
   if (!A.builtMine && S.enemy.scrap >= 75 && S.t > 5) {
     if (aiBuild('mine', hq)) A.builtMine = true;
   }
-  if (A.builtMine && !A.builtBar && S.t > 30 && S.enemy.scrap >= 150) {
+  if (A.builtMine && !A.builtRef && S.t > 25 && S.enemy.scrap >= 100) {
+    if (aiBuild('refinery', hq)) A.builtRef = true;
+  }
+  if (A.builtMine && !A.builtBar && S.t > 45 && S.enemy.scrap >= 150) {
     if (aiBuild('barracks', hq)) A.builtBar = true;
   }
-  if (A.builtBar && !A.builtFact && S.t > 90 && S.enemy.scrap >= 250) {
+  if (A.builtBar && A.builtRef && !A.builtFact && S.t > 100 && S.enemy.scrap >= 250 && S.enemy.gas >= 50) {
     if (aiBuild('factory', hq)) A.builtFact = true;
   }
-  if (A.builtMine && !A.builtMine2 && S.t > 70 && S.enemy.scrap >= 100) {
+  if (A.builtMine && !A.builtMine2 && S.t > 80 && S.enemy.scrap >= 100) {
     if (aiBuild('mine', hq)) A.builtMine2 = true;
   }
   // Queue production
@@ -1053,8 +1190,11 @@ function updateAI(dt) {
     if (b.owner !== 'enemy' || b.building || b.queue.length > 0) continue;
     const spec = BLD[b.type]; if (!spec.produces) continue;
     const next = spec.produces[0]; const uspec = UNITS[next];
-    if (S.enemy.scrap >= uspec.cost && S.enemy.pop + uspec.pop <= S.enemy.popCap) {
-      b.queue.push(next); S.enemy.scrap -= uspec.cost;
+    const needGas = uspec.gasCost || 0;
+    if (S.enemy.scrap >= uspec.cost && S.enemy.gas >= needGas && S.enemy.pop + uspec.pop <= S.enemy.popCap) {
+      b.queue.push(next);
+      S.enemy.scrap -= uspec.cost;
+      S.enemy.gas -= needGas;
     }
   }
   // Early scout
@@ -1090,14 +1230,24 @@ function updateAI(dt) {
 function aiBuild(type, hq) {
   const spec = BLD[type];
   const cost = spec.cost || 0;
-  if (S.enemy.scrap < cost) return false;
+  const gasCost = spec.gasCost || 0;
+  if (S.enemy.scrap < cost || S.enemy.gas < gasCost) return false;
   const candidates = [];
   if (type === 'mine') {
-    for (const d of S.debrisPiles) {
-      if (d.amt < 100) continue;
+    // AI prefers crystals closer to its own HQ
+    const piles = S.debrisPiles.filter(d => d.amt >= 100)
+      .sort((a, b) => Math.hypot(a.tx - hq.tx, a.ty - hq.ty) - Math.hypot(b.tx - hq.tx, b.ty - hq.ty));
+    for (const d of piles) {
       for (let dx = -2; dx <= 1; dx++) for (let dy = -2; dy <= 1; dy++) {
         candidates.push({ tx: d.tx + dx, ty: d.ty + dy });
       }
+    }
+  } else if (type === 'refinery') {
+    const vents = S.vents.filter(v => v.amt > 200)
+      .sort((a, b) => Math.hypot(a.tx - hq.tx, a.ty - hq.ty) - Math.hypot(b.tx - hq.tx, b.ty - hq.ty));
+    for (const v of vents) {
+      // Refinery (3x3) centred on vent → top-left at (v.tx-1, v.ty-1)
+      candidates.push({ tx: v.tx - 1, ty: v.ty - 1 });
     }
   } else {
     for (let r = 4; r <= 9; r++) {
@@ -1110,6 +1260,7 @@ function aiBuild(type, hq) {
   for (const c of candidates) {
     if (canPlace(type, c.tx, c.ty, 'enemy')) {
       S.enemy.scrap -= cost;
+      S.enemy.gas -= gasCost;
       placeBuilding(c.tx, c.ty, type, 'enemy', { instant: false });
       return true;
     }
@@ -1133,6 +1284,19 @@ function canPlace(type, tx, ty, owner) {
       if (Math.abs(d.tx - (tx + spec.w/2)) <= 2.5 && Math.abs(d.ty - (ty + spec.h/2)) <= 2.5) { near = true; break; }
     }
     if (!near) return false;
+  }
+  if (type === 'refinery') {
+    // Must be centred on a vent; and nobody else can already be there
+    let foundVent = null;
+    for (const v of S.vents) {
+      if (v.amt <= 0) continue;
+      if (Math.abs(v.tx - (tx + spec.w/2)) <= 1.0 && Math.abs(v.ty - (ty + spec.h/2)) <= 1.0) { foundVent = v; break; }
+    }
+    if (!foundVent) return false;
+    for (const b of S.buildings) {
+      if (b.type !== 'refinery') continue;
+      if (Math.abs(b.tx + b.w/2 - foundVent.tx) <= 1.5 && Math.abs(b.ty + b.h/2 - foundVent.ty) <= 1.5) return false;
+    }
   }
   if (owner === 'player') {
     for (let dy = 0; dy < spec.h; dy++) for (let dx = 0; dx < spec.w; dx++) {
@@ -1216,8 +1380,15 @@ renderer.domElement.addEventListener('mousedown', e => {
         const px = tx - Math.floor(bs.w / 2);
         const py = ty - Math.floor(bs.h / 2);
         if (S.player.scrap < (bs.cost || 0)) { toast('NOT ENOUGH SCRAP'); return; }
-        if (!canPlace(S.buildMode, px, py, 'player')) { toast('CANNOT BUILD HERE'); return; }
+        if ((bs.gasCost || 0) > 0 && S.player.gas < bs.gasCost) { toast('NOT ENOUGH GAS'); return; }
+        if (!canPlace(S.buildMode, px, py, 'player')) {
+          if (S.buildMode === 'refinery') toast('BUILD REFINERY ON A GAS VENT');
+          else if (S.buildMode === 'mine') toast('BUILD MINE NEXT TO CRYSTALS');
+          else toast('CANNOT BUILD HERE');
+          return;
+        }
         S.player.scrap -= bs.cost || 0;
+        S.player.gas -= bs.gasCost || 0;
         placeBuilding(px, py, S.buildMode, 'player', { instant: false });
         if (!e.shiftKey) { S.buildMode = null; hideGhost(); refreshCmd(); }
       }
@@ -1368,15 +1539,26 @@ function updateCameraControls(dt) {
 // ========================================================================
 //  UI: command panel + HUD + minimap
 // ========================================================================
-function mkBtn(root, ic, label, cost, onClick, k, disabled) {
+function mkBtn(root, ic, label, cost, gasCost, onClick, k, disabled) {
   const b = document.createElement('button');
   b.className = 'btn';
   let h = `<div class="ic">${ic}</div><div>${label}</div>`;
-  if (cost != null) h += `<div class="cost">${cost} ⚙</div>`;
+  const c = cost || 0, g = gasCost || 0;
+  if (c > 0 || g > 0) {
+    let bits = [];
+    if (c > 0) bits.push(`${c} ⚙`);
+    if (g > 0) bits.push(`<span style="color:#6ea5d4">${g} ◇</span>`);
+    h += `<div class="cost">${bits.join('&nbsp; ')}</div>`;
+  }
   if (k != null) h += `<div class="key">${k}</div>`;
   b.innerHTML = h;
+  b.dataset.cost = c;
+  b.dataset.gasCost = g;
   if (disabled) b.disabled = true;
-  else if (cost != null && S.player.scrap < cost) b.disabled = true;
+  else {
+    if (c > 0 && S.player.scrap < c) b.disabled = true;
+    if (g > 0 && S.player.gas < g) b.disabled = true;
+  }
   b.addEventListener('click', ev => { ev.preventDefault(); if (!b.disabled) onClick(); });
   root.appendChild(b);
 }
@@ -1399,9 +1581,9 @@ function refreshCmd() {
     hpb.style.width = ((first.hp / first.hpMax) * 100) + '%'; shb.style.width = '0%';
     desc.textContent = spec.desc;
     if (first.owner === 'player') {
-      mkBtn(act, '⚔', 'ATTACK', null, () => toast('Right-click an enemy to attack'), 1);
-      mkBtn(act, '➤', 'MOVE', null, () => toast('Right-click a destination'), 2);
-      mkBtn(act, '■', 'STOP', null, () => { for (const u of S.sel) u.orders = []; }, 3);
+      mkBtn(act, '⚔', 'ATTACK', 0, 0, () => toast('Right-click an enemy to attack'), 1);
+      mkBtn(act, '➤', 'MOVE',   0, 0, () => toast('Right-click a destination'), 2);
+      mkBtn(act, '■', 'STOP',   0, 0, () => { for (const u of S.sel) u.orders = []; }, 3);
     }
   } else if (first.kind === 'bld') {
     const spec = BLD[first.type];
@@ -1413,13 +1595,14 @@ function refreshCmd() {
       if (spec.produces) {
         for (const u of spec.produces) {
           const us = UNITS[u];
-          mkBtn(act, '◆', us.name, us.cost, () => queueUnit(first, u), k++);
+          mkBtn(act, '◆', us.name, us.cost, us.gasCost || 0, () => queueUnit(first, u), k++);
         }
       }
       if (first.type === 'hq') {
-        mkBtn(act, '🏭', 'MINE',     BLD.mine.cost,     () => enterBuild('mine'),     k++);
-        mkBtn(act, '🏚', 'BARRACKS', BLD.barracks.cost, () => enterBuild('barracks'), k++);
-        mkBtn(act, '⚙', 'FACTORY',  BLD.factory.cost,  () => enterBuild('factory'),  k++);
+        mkBtn(act, '◆', 'MINE',     BLD.mine.cost,     0,                   () => enterBuild('mine'),     k++);
+        mkBtn(act, '◇', 'REFINERY', BLD.refinery.cost, 0,                   () => enterBuild('refinery'), k++);
+        mkBtn(act, '🏚', 'BARRACKS', BLD.barracks.cost, 0,                   () => enterBuild('barracks'), k++);
+        mkBtn(act, '⚙', 'FACTORY',  BLD.factory.cost,  BLD.factory.gasCost, () => enterBuild('factory'),  k++);
       }
     }
   }
@@ -1427,16 +1610,22 @@ function refreshCmd() {
 function queueUnit(b, type) {
   const spec = UNITS[type];
   if (S.player.scrap < spec.cost) { toast('NOT ENOUGH SCRAP'); return; }
+  if ((spec.gasCost || 0) > 0 && S.player.gas < spec.gasCost) { toast('NOT ENOUGH GAS'); return; }
   if (S.player.pop + spec.pop > S.player.popCap) { toast('NEED MORE POPULATION'); return; }
   S.player.scrap -= spec.cost;
+  S.player.gas -= (spec.gasCost || 0);
   b.queue.push(type);
   refreshCmd();
 }
 function enterBuild(type) {
-  if (S.player.scrap < (BLD[type].cost || 0)) { toast('NOT ENOUGH SCRAP'); return; }
+  const bs = BLD[type];
+  if (S.player.scrap < (bs.cost || 0)) { toast('NOT ENOUGH SCRAP'); return; }
+  if ((bs.gasCost || 0) > 0 && S.player.gas < bs.gasCost) { toast('NOT ENOUGH GAS'); return; }
   S.buildMode = type;
   showGhost(type);
-  toast('PLACE ' + BLD[type].name.toUpperCase());
+  if (type === 'refinery') toast('PLACE REFINERY ON A ◇ VENT');
+  else if (type === 'mine') toast('PLACE MINE NEXT TO ◆ CRYSTALS');
+  else toast('PLACE ' + bs.name.toUpperCase());
   refreshCmd();
 }
 
@@ -1450,19 +1639,19 @@ function toast(m) {
 
 function hudTick() {
   document.getElementById('scrap').textContent = Math.floor(S.player.scrap);
+  document.getElementById('gas').textContent = Math.floor(S.player.gas);
   document.getElementById('pop').textContent = `${S.player.pop}/${S.player.popCap}`;
   const t = Math.floor(S.t);
   document.getElementById('clk').textContent = `${Math.floor(t/60)}:${String(t%60).padStart(2, '0')}`;
-  // Button disabled state + selected entity hp live
   if (S.sel.length > 0) {
     const first = S.sel[0];
     if (first.hpMax) document.getElementById('hpb').style.width = ((Math.max(0, first.hp)/first.hpMax)*100)+'%';
   }
   for (const b of document.querySelectorAll('#actions .btn')) {
-    const cost = b.querySelector('.cost');
-    if (!cost) continue;
-    const c = parseInt(cost.textContent);
-    b.disabled = S.player.scrap < c;
+    const c = +(b.dataset.cost || 0);
+    const g = +(b.dataset.gasCost || 0);
+    if (c === 0 && g === 0) continue;
+    b.disabled = (c > 0 && S.player.scrap < c) || (g > 0 && S.player.gas < g);
   }
 }
 
@@ -1478,11 +1667,17 @@ function drawMinimap() {
     mctx.fillStyle = v === 2 ? '#3a2814' : '#1a130c';
     mctx.fillRect(x * sx, y * sy, Math.ceil(sx), Math.ceil(sy));
   }
-  // Debris
+  // Crystal clusters (orange)
   for (const d of S.debrisPiles) {
     if (d.amt <= 0) continue;
     if (tileVis(d.tx, d.ty) === 0) continue;
     mctx.fillStyle = '#d4a84a'; mctx.fillRect(d.tx * sx, d.ty * sy, 2, 2);
+  }
+  // Gas vents (cyan)
+  for (const v of S.vents) {
+    if (v.amt <= 0) continue;
+    if (tileVis(v.tx, v.ty) === 0) continue;
+    mctx.fillStyle = '#40d4b0'; mctx.fillRect(v.tx * sx, v.ty * sy, 2, 2);
   }
   // Buildings
   for (const b of S.buildings) {
