@@ -90,9 +90,9 @@
   <div id="start">
     <div class="ti">ABYSSAL FRONTS</div>
     <div class="sub">RUSTFALL COLLECTIVE · DUSK SORTIE</div>
-    <div class="lede">You command a rusted outpost on the edge of the dust fields. The enemy HQ is lost somewhere in the fog — scout the ridge, build an army, and bring it down before they bring down yours.</div>
+    <div class="lede">You command a rusted outpost on the edge of the dust fields. Workers mine the ◆ crystals and extract gas from ◇ vents. Scout the ridge, raise an army, and bring down the enemy HQ before they bring down yours.</div>
     <button class="cta" onclick="begin()">BEGIN</button>
-    <div class="hint"><b>LEFT-CLICK</b> select · <b>DOUBLE-CLICK</b> all same type on screen · <b>LEFT-DRAG</b> box-select · <b>RIGHT-CLICK</b> move/attack<br><b>WASD / ARROWS</b> pan camera · <b>WHEEL</b> zoom · <b>Q/E</b> rotate · <b>SPACE</b> pause · <b>ESC</b> clear · <b>MINIMAP</b> click to pan</div>
+    <div class="hint"><b>LEFT-CLICK</b> select · <b>DOUBLE-CLICK</b> all same type on screen · <b>LEFT-DRAG</b> box-select · <b>RIGHT-CLICK</b> move / attack / <span style="color:#ffc080">send worker to crystal or refinery</span><br><b>WASD / ARROWS</b> pan camera · <b>WHEEL</b> zoom · <b>Q/E</b> rotate · <b>SPACE</b> pause · <b>ESC</b> clear · <b>MINIMAP</b> click to pan</div>
   </div>
 
   <div id="end">
@@ -764,6 +764,31 @@ function mulberry32(a){return function(){let t=a+=0x6D2B79F5;t=Math.imul(t^t>>>1
 // ========================================================================
 //  UNITS
 // ========================================================================
+function makeWorker(owner) {
+  const T = teamMats(owner);
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(roundedBox(1.6, 0.55, 1.0, 0.1), T.rust);
+  body.rotation.x = -Math.PI / 2; body.position.y = 0.55; body.castShadow = true; g.add(body);
+  const cab = new THREE.Mesh(roundedBox(0.7, 0.55, 0.85, 0.08), matDark);
+  cab.rotation.x = -Math.PI / 2; cab.position.set(-0.3, 1.05, 0); cab.castShadow = true; g.add(cab);
+  const win = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.3, 0.1), matGlass);
+  win.position.set(-0.3, 1.15, 0); g.add(win);
+  const scoop = new THREE.Mesh(roundedBox(0.4, 0.3, 1.1, 0.05), matDarkMetal);
+  scoop.rotation.x = -Math.PI / 2; scoop.position.set(0.95, 0.4, 0); g.add(scoop);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.1, 1.02), T.rustDeep);
+  stripe.position.y = 0.85; g.add(stripe);
+  for (const dx of [-0.55, 0.55]) {
+    for (const dz of [-0.55, 0.55]) {
+      const tire = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.09, 6, 10), matRubber);
+      tire.rotation.y = Math.PI / 2; tire.position.set(dx, 0.25, dz); tire.castShadow = true; g.add(tire);
+    }
+  }
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), new THREE.MeshStandardMaterial({ color: 0xffdd80, emissive: 0xffaa33, emissiveIntensity: 2.4 }));
+  beacon.position.set(-0.1, 1.45, 0); g.add(beacon);
+  const carry = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), new THREE.MeshStandardMaterial({ color: 0xffc080, emissive: 0xd4651a, emissiveIntensity: 1.6 }));
+  carry.position.set(0.2, 1.3, 0); carry.visible = false; carry.name = 'carry'; g.add(carry);
+  return g;
+}
 function makeScoutBike(owner) {
   const T = teamMats(owner);
   const g = new THREE.Group();
@@ -840,14 +865,14 @@ function makeHalfTrack(owner) {
 //  GAME SPECS
 // ========================================================================
 const UNITS = {
+  worker:    { name: 'Worker',      hp: 60,  speed: 7,  sight: 6,  range: 0,  dmg: 0,  fireRate: 0,   cost: 50,  gasCost: 0,  build: 4,  pop: 1, make: makeWorker,     desc: 'Harvests crystal & gas. Cannot attack. Right-click a crystal or your own refinery.' },
   scout:     { name: 'Scout Bike',  hp: 55,  speed: 14, sight: 9,  range: 16, dmg: 6,  fireRate: 2.0, cost: 35,  gasCost: 0,  build: 4,  pop: 1, make: makeScoutBike,  desc: 'Fast recon. Wide sight. Weak armour.' },
   conscript: { name: 'Conscript',   hp: 80,  speed: 6,  sight: 7,  range: 22, dmg: 9,  fireRate: 1.2, cost: 50,  gasCost: 0,  build: 6,  pop: 1, make: makeConscript,  desc: 'Basic rifleman. Cheap, massable.' },
   halftrack: { name: 'Half-Track',  hp: 220, speed: 9,  sight: 8,  range: 28, dmg: 18, fireRate: 0.9, cost: 100, gasCost: 50, build: 10, pop: 2, make: makeHalfTrack,  desc: 'Armoured. Costs gas. Good vs infantry and buildings.' },
 };
 const BLD = {
-  hq:       { name: 'Headquarters',    hp: 1800, w: 4, h: 4, produces: ['scout'],     popCap: 6, make: makeHQ,        desc: 'Command. Builds Scout Bikes. Defend at all costs.' },
-  mine:     { name: 'Scrap Mine',      hp: 500,  w: 3, h: 3, cost: 75,  gasCost: 0,  build: 7,  popCap: 0, make: makeMineTower, desc: '+2 scrap/sec per adjacent debris pile.' },
-  refinery: { name: 'Gas Refinery',    hp: 550,  w: 3, h: 3, cost: 100, gasCost: 0,  build: 8,  popCap: 0, make: makeRefinery,  desc: 'Must sit on a cyan ◇ vent. +1.5 gas/sec.' },
+  hq:       { name: 'Headquarters',    hp: 1800, w: 4, h: 4, produces: ['worker', 'scout'], popCap: 6, make: makeHQ,        desc: 'Command & mineral drop-off. Trains workers & scouts.' },
+  refinery: { name: 'Gas Refinery',    hp: 550,  w: 3, h: 3, cost: 100, gasCost: 0,  build: 8,  popCap: 0, make: makeRefinery,  desc: 'Must sit on a ◇ vent. Send workers to it to extract gas.' },
   barracks: { name: 'Barracks',        hp: 800,  w: 3, h: 3, cost: 150, gasCost: 0,  build: 10, produces: ['conscript'], popCap: 4, make: makeBarracks, desc: 'Trains Conscripts.' },
   factory:  { name: 'Vehicle Factory', hp: 1100, w: 4, h: 3, cost: 250, gasCost: 50, build: 14, produces: ['halftrack'], popCap: 4, make: makeFactory,  desc: 'Builds Half-Tracks. Costs gas to raise.' },
 };
@@ -917,7 +942,7 @@ const S = {
   vents: [],         // { tx, ty, amt, mesh } — gas vents (refinery sits on these)
   player: { scrap: 150, gas: 0, pop: 0, popCap: 0, color: 0xd47230 },
   enemy:  { scrap: 150, gas: 0, pop: 0, popCap: 0, color: 0x6ea5d4 },
-  ai: { nextWave: 100, waveNo: 0, builtMine:false, builtBar:false, builtFact:false, builtRef:false, scoutSent:false, builtMine2:false },
+  ai: { nextWave: 100, waveNo: 0, builtBar:false, builtFact:false, builtRef:false, scoutSent:false },
   sel: [], selecting: null, buildMode: null,
   nextId: 1, mouse: { x:0, y:0 },
   selRings: new Map(),
@@ -1007,16 +1032,14 @@ function initWorld() {
   S.pStart = pStart; S.eStart = eStart;
   placeBuilding(pStart.tx, pStart.ty, 'hq', 'player', { instant: true });
   placeBuilding(eStart.tx, eStart.ty, 'hq', 'enemy',  { instant: true });
-  // Starting units for player
+  // Starting units for player — 5 workers + 1 scout (SC-style opener)
   const [pwx, pwz] = tileToWorld(pStart.tx + 2, pStart.ty + 5);
-  spawnUnit('scout',     pwx - 3, pwz, 'player');
-  spawnUnit('scout',     pwx,     pwz, 'player');
-  spawnUnit('conscript', pwx + 3, pwz, 'player');
-  // Enemy starts
+  for (let i = 0; i < 5; i++) spawnUnit('worker', pwx - 6 + i * 2.6, pwz, 'player');
+  spawnUnit('scout', pwx + 6, pwz - 1, 'player');
+  // Enemy starts — same
   const [ewx, ewz] = tileToWorld(eStart.tx + 2, eStart.ty - 1);
-  spawnUnit('scout',     ewx - 3, ewz, 'enemy');
-  spawnUnit('scout',     ewx,     ewz, 'enemy');
-  spawnUnit('conscript', ewx + 3, ewz, 'enemy');
+  for (let i = 0; i < 5; i++) spawnUnit('worker', ewx - 6 + i * 2.6, ewz, 'enemy');
+  spawnUnit('scout', ewx + 6, ewz + 1, 'enemy');
   // Debris piles - near each base + mid map
   // Player base (HQ at tile 10,8): 4 crystal clusters + 2 gas vents on home soil
   placeDebris(5, 7);
@@ -1089,51 +1112,125 @@ function spawnFX(x, y, z, kind) {
 }
 
 // ========================================================================
+//  WORKER ECONOMY
+// ========================================================================
+function nearestCrystal(u, exclude) {
+  let best = null, bestD = Infinity;
+  for (const d of S.debrisPiles) {
+    if (d.amt <= 0 || d === exclude) continue;
+    const dd = (d.x - u.x) ** 2 + (d.z - u.z) ** 2;
+    if (dd < bestD) { bestD = dd; best = d; }
+  }
+  return best;
+}
+function hqOf(owner) {
+  return S.buildings.find(b => b.owner === owner && b.type === 'hq' && !b.building && b.hp > 0);
+}
+function setWorkerCarryVisual(u, kind) {
+  const c = u.mesh.getObjectByName('carry');
+  if (!c) return;
+  if (!kind) { c.visible = false; return; }
+  c.visible = true;
+  if (kind === 'mine') { c.material.color.setHex(0xffc080); c.material.emissive.setHex(0xd4651a); }
+  else                 { c.material.color.setHex(0x60e0b0); c.material.emissive.setHex(0x30c080); }
+}
+function assignWorker(u, job, target) {
+  u.job = job;
+  u.target = target;
+  u.phase = u.carry ? 'return' : 'approach';
+  u.harvestT = 0;
+}
+function updateWorker(u, dt) {
+  const owner = u.owner === 'player' ? S.player : S.enemy;
+  const hq = hqOf(u.owner);
+  // Manual move overrides job
+  if (u.orders && u.orders[0] && u.orders[0].kind === 'move') {
+    const o = u.orders[0];
+    const sp = UNITS.worker.speed;
+    const stepped = stepToward(u, o.x, o.z, sp * dt);
+    if (stepped < 0.6 * TILE) u.orders.shift();
+    return;
+  }
+  // No job and no orders? Idle (auto-mine if crystals exist)
+  if (!u.job) {
+    const c = nearestCrystal(u);
+    if (c) assignWorker(u, 'mine', c);
+    else return;
+  }
+  // Validate target
+  if (u.job === 'mine') {
+    if (!u.target || u.target.amt <= 0) {
+      u.target = nearestCrystal(u);
+      if (!u.target) { u.job = null; return; }
+      u.phase = u.carry ? 'return' : 'approach';
+    }
+  } else if (u.job === 'gas') {
+    if (!u.target || u.target.hp <= 0 || u.target.building) {
+      u.job = null; u.target = null; return;
+    }
+  }
+  if (!hq) return;
+  const sp = UNITS.worker.speed;
+  if (u.phase === 'approach') {
+    const tx = u.target.x, tz = u.target.z;
+    const d = Math.hypot(tx - u.x, tz - u.z);
+    if (d < 3.2) {
+      u.phase = 'harvest';
+      u.harvestT = u.job === 'gas' ? 2.2 : 1.8;
+      if (u.job === 'gas') u.mesh.visible = false;
+    } else {
+      u.x += (tx - u.x) / d * sp * dt;
+      u.z += (tz - u.z) / d * sp * dt;
+      u.mesh.rotation.y = Math.atan2(tz - u.z, tx - u.x);
+    }
+  } else if (u.phase === 'harvest') {
+    u.harvestT -= dt;
+    if (u.harvestT <= 0) {
+      if (u.job === 'mine') {
+        const take = Math.min(10, u.target.amt);
+        u.target.amt -= take;
+        u.carry = take;
+      } else {
+        u.carry = 5;
+      }
+      u.phase = 'return';
+      u.mesh.visible = true;
+      setWorkerCarryVisual(u, u.job);
+    }
+  } else if (u.phase === 'return') {
+    const d = Math.hypot(hq.x - u.x, hq.z - u.z);
+    if (d < hq.w * TILE / 2 + 1.5) {
+      u.phase = 'deposit';
+      u.harvestT = 0.15;
+    } else {
+      u.x += (hq.x - u.x) / d * sp * dt;
+      u.z += (hq.z - u.z) / d * sp * dt;
+      u.mesh.rotation.y = Math.atan2(hq.z - u.z, hq.x - u.x);
+    }
+  } else if (u.phase === 'deposit') {
+    u.harvestT -= dt;
+    if (u.harvestT <= 0) {
+      if (u.job === 'mine') owner.scrap += u.carry;
+      else owner.gas += u.carry;
+      if (u.owner === 'player') {
+        S.flows.push({ fromX: u.x, fromZ: u.z, toX: hq.x, toZ: hq.z, fromY: u.mesh.position.y + 1.5, toY: hq.mesh.position.y + 10, t: 0, dur: 0.5, kind: u.job === 'mine' ? 'crystal' : 'gas' });
+      }
+      u.carry = 0;
+      setWorkerCarryVisual(u, null);
+      u.phase = 'approach';
+    }
+  }
+}
+
+// ========================================================================
 //  LOGIC UPDATES
 // ========================================================================
 function update(dt) {
   S.t += dt;
   updateFog();
-  // Mine income (crystal clusters) — also emits visual crystal chunks
-  for (const b of S.buildings) {
-    if (b.type !== 'mine' || b.building) continue;
-    b._flowClk = (b._flowClk || 0) - dt;
-    for (const d of S.debrisPiles) {
-      if (d.amt <= 0) continue;
-      const dx = d.tx - (b.tx + b.w/2), dy = d.ty - (b.ty + b.h/2);
-      if (Math.abs(dx) <= 2.5 && Math.abs(dy) <= 2.5) {
-        const take = Math.min(2 * dt, d.amt);
-        d.amt -= take;
-        const owner = b.owner === 'player' ? S.player : S.enemy;
-        owner.scrap += take;
-        if (d.amt <= 0 && d.mesh.parent) { scene.remove(d.mesh); d.amt = 0; }
-        if (b._flowClk <= 0) {
-          S.flows.push({ fromX: d.x, fromZ: d.z, toX: b.x, toZ: b.z, fromY: groundHeight(d.x, d.z) + 1.5, toY: b.mesh.position.y + 10, t: 0, dur: 1.2, kind: 'crystal' });
-          b._flowClk = 1.5 + Math.random();
-          break;
-        }
-      }
-    }
-  }
-  // Refinery income (gas vents) — refinery must be centred on the vent
-  for (const b of S.buildings) {
-    if (b.type !== 'refinery' || b.building) continue;
-    b._flowClk = (b._flowClk || 0) - dt;
-    for (const v of S.vents) {
-      if (v.amt <= 0) continue;
-      const dx = v.tx - (b.tx + b.w/2), dy = v.ty - (b.ty + b.h/2);
-      if (Math.abs(dx) <= 1.2 && Math.abs(dy) <= 1.2) {
-        const take = Math.min(1.5 * dt, v.amt);
-        v.amt -= take;
-        const owner = b.owner === 'player' ? S.player : S.enemy;
-        owner.gas += take;
-        if (b._flowClk <= 0) {
-          S.flows.push({ fromX: v.x, fromZ: v.z, toX: b.x, toZ: b.z, fromY: groundHeight(v.x, v.z) + 1, toY: b.mesh.position.y + 8.5, t: 0, dur: 1.6, kind: 'gas' });
-          b._flowClk = 2.0 + Math.random();
-          break;
-        }
-      }
-    }
+  // Clean up empty debris piles
+  for (const d of S.debrisPiles) {
+    if (d.amt <= 0 && d.mesh.parent) { scene.remove(d.mesh); d.mesh.parent = null; }
   }
   // Buildings: construction + production
   for (const b of S.buildings) {
@@ -1178,6 +1275,18 @@ function update(dt) {
     if (u.hp <= 0) continue;
     const spec = UNITS[u.type];
     if (u.cd > 0) u.cd -= dt;
+    // Workers: own state machine (bypass combat/orders)
+    if (u.type === 'worker') {
+      updateWorker(u, dt);
+      u.mesh.position.x = u.x;
+      u.mesh.position.z = u.z;
+      u.mesh.position.y = groundHeight(u.x, u.z);
+      if (S.selRings.has(u)) {
+        const r = S.selRings.get(u);
+        r.position.set(u.x, u.mesh.position.y + 0.05, u.z);
+      }
+      continue;
+    }
     // Auto target if idle / moving / attackmoving (unless moving to a specific spot from user)
     const cur = u.orders[0];
     if (!cur || cur.kind === 'attackmove' || (cur.kind === 'move' && cur.aggressive)) {
@@ -1351,26 +1460,35 @@ function updateAI(dt) {
   const A = S.ai;
   const hq = S.buildings.find(b => b.owner === 'enemy' && b.type === 'hq');
   if (!hq) return;
-  if (!A.builtMine && S.enemy.scrap >= 75 && S.t > 5) {
-    if (aiBuild('mine', hq)) A.builtMine = true;
-  }
-  if (A.builtMine && !A.builtRef && S.t > 25 && S.enemy.scrap >= 100) {
+  if (!A.builtRef && S.t > 20 && S.enemy.scrap >= 100) {
     if (aiBuild('refinery', hq)) A.builtRef = true;
   }
-  if (A.builtMine && !A.builtBar && S.t > 45 && S.enemy.scrap >= 150) {
+  if (!A.builtBar && S.t > 45 && S.enemy.scrap >= 150) {
     if (aiBuild('barracks', hq)) A.builtBar = true;
   }
   if (A.builtBar && A.builtRef && !A.builtFact && S.t > 100 && S.enemy.scrap >= 250 && S.enemy.gas >= 50) {
     if (aiBuild('factory', hq)) A.builtFact = true;
   }
-  if (A.builtMine && !A.builtMine2 && S.t > 80 && S.enemy.scrap >= 100) {
-    if (aiBuild('mine', hq)) A.builtMine2 = true;
+  // Assign idle workers to gas when refinery exists
+  const enemyWorkers = S.units.filter(u => u.owner === 'enemy' && u.type === 'worker');
+  const enemyGasWorkers = enemyWorkers.filter(u => u.job === 'gas');
+  const enemyRef = S.buildings.find(b => b.owner === 'enemy' && b.type === 'refinery' && !b.building && b.hp > 0);
+  if (enemyRef && enemyGasWorkers.length < 3) {
+    const idle = enemyWorkers.find(u => u.job !== 'gas');
+    if (idle) assignWorker(idle, 'gas', enemyRef);
   }
-  // Queue production
+  // Queue production (prioritise workers up to 8 total; then whatever each building makes)
+  const targetWorkers = 8;
   for (const b of S.buildings) {
     if (b.owner !== 'enemy' || b.building || b.queue.length > 0) continue;
     const spec = BLD[b.type]; if (!spec.produces) continue;
-    const next = spec.produces[0]; const uspec = UNITS[next];
+    let next;
+    if (b.type === 'hq') {
+      next = enemyWorkers.length < targetWorkers ? 'worker' : 'scout';
+    } else {
+      next = spec.produces[0];
+    }
+    const uspec = UNITS[next];
     const needGas = uspec.gasCost || 0;
     if (S.enemy.scrap >= uspec.cost && S.enemy.gas >= needGas && S.enemy.pop + uspec.pop <= S.enemy.popCap) {
       b.queue.push(next);
@@ -1379,7 +1497,7 @@ function updateAI(dt) {
     }
   }
   // Early scout
-  if (!A.scoutSent && S.t > 18) {
+  if (!A.scoutSent && S.t > 30) {
     const sc = S.units.find(u => u.owner === 'enemy' && u.type === 'scout' && !u.orders.length);
     if (sc) {
       const hqP = S.buildings.find(b => b.owner === 'player' && b.type === 'hq');
@@ -1389,9 +1507,9 @@ function updateAI(dt) {
       }
     }
   }
-  // Attack waves
+  // Attack waves (workers and lone scouts excluded)
   if (S.t > A.nextWave) {
-    const army = S.units.filter(u => u.owner === 'enemy' && (!u.orders.length || u.orders[0].kind === 'attack'));
+    const army = S.units.filter(u => u.owner === 'enemy' && u.type !== 'worker' && (!u.orders.length || u.orders[0].kind === 'attack'));
     const combat = army.filter(u => u.type !== 'scout');
     const need = A.waveNo === 0 ? 4 : (A.waveNo === 1 ? 6 : 8);
     if (combat.length >= need) {
@@ -1414,16 +1532,7 @@ function aiBuild(type, hq) {
   const gasCost = spec.gasCost || 0;
   if (S.enemy.scrap < cost || S.enemy.gas < gasCost) return false;
   const candidates = [];
-  if (type === 'mine') {
-    // AI prefers crystals closer to its own HQ
-    const piles = S.debrisPiles.filter(d => d.amt >= 100)
-      .sort((a, b) => Math.hypot(a.tx - hq.tx, a.ty - hq.ty) - Math.hypot(b.tx - hq.tx, b.ty - hq.ty));
-    for (const d of piles) {
-      for (let dx = -2; dx <= 1; dx++) for (let dy = -2; dy <= 1; dy++) {
-        candidates.push({ tx: d.tx + dx, ty: d.ty + dy });
-      }
-    }
-  } else if (type === 'refinery') {
+  if (type === 'refinery') {
     const vents = S.vents.filter(v => v.amt > 200)
       .sort((a, b) => Math.hypot(a.tx - hq.tx, a.ty - hq.ty) - Math.hypot(b.tx - hq.tx, b.ty - hq.ty));
     for (const v of vents) {
@@ -1457,14 +1566,6 @@ function canPlace(type, tx, ty, owner) {
   for (const d of S.debrisPiles) {
     if (d.amt <= 0) continue;
     if (d.tx >= tx && d.tx < tx + spec.w && d.ty >= ty && d.ty < ty + spec.h) return false;
-  }
-  if (type === 'mine') {
-    let near = false;
-    for (const d of S.debrisPiles) {
-      if (d.amt <= 0) continue;
-      if (Math.abs(d.tx - (tx + spec.w/2)) <= 2.5 && Math.abs(d.ty - (ty + spec.h/2)) <= 2.5) { near = true; break; }
-    }
-    if (!near) return false;
   }
   if (type === 'refinery') {
     // Must be centred on a vent; and nobody else can already be there
@@ -1564,7 +1665,6 @@ renderer.domElement.addEventListener('mousedown', e => {
         if ((bs.gasCost || 0) > 0 && S.player.gas < bs.gasCost) { toast('NOT ENOUGH GAS'); return; }
         if (!canPlace(S.buildMode, px, py, 'player')) {
           if (S.buildMode === 'refinery') toast('BUILD REFINERY ON A GAS VENT');
-          else if (S.buildMode === 'mine') toast('BUILD MINE NEXT TO CRYSTALS');
           else toast('CANNOT BUILD HERE');
           return;
         }
@@ -1671,13 +1771,39 @@ window.addEventListener('mouseup', e => {
 function rightCmd(groundPt, ent, append) {
   const units = S.sel.filter(s => s.kind === 'unit' && s.owner === 'player');
   if (!units.length) return;
-  let order;
-  if (ent && ent.owner !== 'player') { order = { kind: 'attack', target: ent, locked: true }; SFX.attack(); }
-  else if (groundPt) { order = { kind: 'move', x: groundPt.x, z: groundPt.z, aggressive: true }; SFX.move(); }
-  else return;
-  for (const u of units) {
-    if (append) u.orders.push(order);
-    else u.orders = [order];
+  const workers = units.filter(u => u.type === 'worker');
+  const fighters = units.filter(u => u.type !== 'worker');
+  // Workers: crystal → mine, own refinery → gas, else move
+  if (workers.length) {
+    let mineTarget = null, gasTarget = null;
+    if (ent && ent.type === 'refinery' && ent.owner === 'player' && !ent.building) {
+      gasTarget = ent;
+    } else if (groundPt) {
+      let bestD = 64;
+      for (const d of S.debrisPiles) {
+        if (d.amt <= 0) continue;
+        const dd = (d.x - groundPt.x) ** 2 + (d.z - groundPt.z) ** 2;
+        if (dd < bestD) { bestD = dd; mineTarget = d; }
+      }
+    }
+    for (const u of workers) {
+      if (mineTarget)       assignWorker(u, 'mine', mineTarget);
+      else if (gasTarget)   assignWorker(u, 'gas', gasTarget);
+      else if (groundPt)    { u.job = null; u.target = null; u.orders = [{ kind: 'move', x: groundPt.x, z: groundPt.z }]; }
+    }
+    if (mineTarget || gasTarget) SFX.ready();
+    else if (groundPt) SFX.move();
+  }
+  // Fighters: normal attack/move
+  if (fighters.length) {
+    let order;
+    if (ent && ent.owner !== 'player') { order = { kind: 'attack', target: ent, locked: true }; SFX.attack(); }
+    else if (groundPt) { order = { kind: 'move', x: groundPt.x, z: groundPt.z, aggressive: true }; SFX.move(); }
+    else return;
+    for (const u of fighters) {
+      if (append) u.orders.push(order);
+      else u.orders = [order];
+    }
   }
   if (groundPt) spawnFX(groundPt.x, groundPt.y + 0.3, groundPt.z, 'ping');
 }
@@ -1806,7 +1932,6 @@ function refreshCmd() {
         }
       }
       if (first.type === 'hq') {
-        mkBtn(act, '◆', 'MINE',     BLD.mine.cost,     0,                   () => enterBuild('mine'),     k++);
         mkBtn(act, '◇', 'REFINERY', BLD.refinery.cost, 0,                   () => enterBuild('refinery'), k++);
         mkBtn(act, '🏚', 'BARRACKS', BLD.barracks.cost, 0,                   () => enterBuild('barracks'), k++);
         mkBtn(act, '⚙', 'FACTORY',  BLD.factory.cost,  BLD.factory.gasCost, () => enterBuild('factory'),  k++);
@@ -1831,7 +1956,6 @@ function enterBuild(type) {
   S.buildMode = type;
   showGhost(type);
   if (type === 'refinery') toast('PLACE REFINERY ON A ◇ VENT', false);
-  else if (type === 'mine') toast('PLACE MINE NEXT TO ◆ CRYSTALS', false);
   else toast('PLACE ' + bs.name.toUpperCase(), false);
   SFX.build();
   refreshCmd();
@@ -1953,17 +2077,6 @@ function animateProps(dt) {
           pos.setZ(i, wave);
         }
         pos.needsUpdate = true;
-      }
-    } else if (b.type === 'mine') {
-      const arm = b.mesh.getObjectByName('arm');
-      if (arm) {
-        arm.rotation.y = Math.sin(S.t * 0.25) * 0.6;
-        arm.traverse(o => {
-          if (o.name === 'warn') {
-            const p = (Math.sin(beaconPhase * 4) + 1) * 0.5;
-            o.scale.setScalar(0.85 + p * 0.3);
-          }
-        });
       }
     } else if (b.type === 'factory') {
       b.mesh.traverse(o => {
