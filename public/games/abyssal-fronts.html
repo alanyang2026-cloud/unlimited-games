@@ -92,7 +92,7 @@
     <div class="sub">RUSTFALL COLLECTIVE · DUSK SORTIE</div>
     <div class="lede">You command a rusted outpost on the edge of the dust fields. Workers mine the ◆ crystals and extract gas from ◇ vents. Scout the ridge, raise an army, and bring down the enemy HQ before they bring down yours.</div>
     <button class="cta" onclick="begin()">BEGIN</button>
-    <div class="hint"><b>LEFT-CLICK</b> select · <b>DOUBLE-CLICK</b> all same type on screen · <b>LEFT-DRAG</b> box-select · <b>RIGHT-CLICK</b> move / attack / <span style="color:#ffc080">send worker to crystal or refinery</span><br><b>WASD / ARROWS</b> pan camera · <b>WHEEL</b> zoom · <b>Q/E</b> rotate · <b>SPACE</b> pause · <b>ESC</b> clear · <b>MINIMAP</b> click to pan</div>
+    <div class="hint"><b>LEFT-CLICK</b> select · <b>DOUBLE-CLICK</b> all same type on screen · <b>LEFT-DRAG</b> box-select · <b>RIGHT-CLICK</b> move / attack / <span style="color:#ffc080">send worker to crystal or refinery</span><br><b>RIGHT-DRAG</b> or <b>WASD</b> pan camera · <b>WHEEL</b> zoom · <b>Q/E</b> rotate · <b>SPACE</b> pause · <b>ESC</b> clear · <b>MINIMAP</b> click to pan</div>
   </div>
 
   <div id="end">
@@ -1648,7 +1648,7 @@ function pickEntity(e) {
   return null;
 }
 
-let dragStart = null, dragMiddleStart = null;
+let dragStart = null, dragMiddleStart = null, rightDrag = null;
 const selBox = document.getElementById('selbox');
 renderer.domElement.addEventListener('mousedown', e => {
   if (!S.running) return;
@@ -1677,9 +1677,7 @@ renderer.domElement.addEventListener('mousedown', e => {
     }
     dragStart = { x: e.clientX, y: e.clientY, world: pickGround(e) };
   } else if (e.button === 2) {
-    const p = pickGround(e);
-    const ent = pickEntity(e);
-    rightCmd(p, ent, e.shiftKey);
+    rightDrag = { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, moved: 0, event: e };
   } else if (e.button === 1) {
     dragMiddleStart = { x: e.clientX, y: e.clientY };
     e.preventDefault();
@@ -1713,6 +1711,23 @@ window.addEventListener('mousemove', e => {
     camState.yaw -= dx * 0.005;
     camState.pitch = Math.max(0.2, Math.min(1.4, camState.pitch - dy * 0.005));
     dragMiddleStart.x = e.clientX; dragMiddleStart.y = e.clientY;
+  }
+  if (rightDrag) {
+    const dx = e.clientX - rightDrag.x, dy = e.clientY - rightDrag.y;
+    rightDrag.moved += Math.abs(dx) + Math.abs(dy);
+    if (rightDrag.moved > 6) {
+      // Right-drag pans the camera in world space, aligned with current yaw
+      const forward = new THREE.Vector3(Math.cos(camState.yaw + Math.PI), 0, Math.sin(camState.yaw + Math.PI)).normalize();
+      const right = new THREE.Vector3(-forward.z, 0, forward.x);
+      const scale = camState.dist * 0.0028;
+      camTarget.x -= (right.x * dx + forward.x * -dy) * scale;
+      camTarget.z -= (right.z * dx + forward.z * -dy) * scale;
+      camTarget.x = Math.max(-WORLDW/2 - 20, Math.min(WORLDW/2 + 20, camTarget.x));
+      camTarget.z = Math.max(-WORLDH/2 - 20, Math.min(WORLDH/2 + 20, camTarget.z));
+      applyCamera();
+      renderer.domElement.style.cursor = 'grabbing';
+    }
+    rightDrag.x = e.clientX; rightDrag.y = e.clientY;
   }
 });
 window.addEventListener('mouseup', e => {
@@ -1767,6 +1782,15 @@ window.addEventListener('mouseup', e => {
     refreshCmd();
   }
   if (e.button === 1) dragMiddleStart = null;
+  if (e.button === 2 && rightDrag) {
+    if (rightDrag.moved < 6) {
+      // It was a click, not a drag — fire the move/attack command
+      const p = pickGround(e);
+      const ent = pickEntity(e);
+      rightCmd(p, ent, e.shiftKey);
+    }
+    rightDrag = null;
+  }
 });
 function rightCmd(groundPt, ent, append) {
   const units = S.sel.filter(s => s.kind === 'unit' && s.owner === 'player');
@@ -2163,32 +2187,6 @@ function renderFX() {
   fxMat.size = 2 + avg * 10;
 }
 
-// ========================================================================
-//  EDGE SCROLL
-// ========================================================================
-window.addEventListener('mousemove', e => {
-  if (!S.running) return;
-  const m = 15;
-  if (e.clientX < m) edgeScroll.left = true; else edgeScroll.left = false;
-  if (e.clientX > window.innerWidth - m) edgeScroll.right = true; else edgeScroll.right = false;
-  if (e.clientY < m) edgeScroll.up = true; else edgeScroll.up = false;
-  if (e.clientY > window.innerHeight - m - 140) edgeScroll.down = true; else edgeScroll.down = false;
-});
-const edgeScroll = { left:false, right:false, up:false, down:false };
-function applyEdgeScroll(dt) {
-  const panSpeed = 80;
-  const forward = new THREE.Vector3(Math.cos(camState.yaw + Math.PI), 0, Math.sin(camState.yaw + Math.PI)).normalize();
-  const right = new THREE.Vector3(-forward.z, 0, forward.x);
-  let mx = 0, mz = 0;
-  if (edgeScroll.up)    { mx += forward.x; mz += forward.z; }
-  if (edgeScroll.down)  { mx -= forward.x; mz -= forward.z; }
-  if (edgeScroll.left)  { mx -= right.x; mz -= right.z; }
-  if (edgeScroll.right) { mx += right.x; mz += right.z; }
-  if (mx || mz) {
-    camTarget.x += mx * panSpeed * dt;
-    camTarget.z += mz * panSpeed * dt;
-  }
-}
 
 // ========================================================================
 //  POST-PROCESSING
@@ -2215,7 +2213,6 @@ function loop(now) {
   lastT = now;
   if (S.running && !S.over && !S.paused) update(dt);
   updateCameraControls(dt);
-  applyEdgeScroll(dt);
   animateProps(dt);
   renderFX();
   hudTick();
