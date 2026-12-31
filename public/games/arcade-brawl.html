@@ -3,1100 +3,1648 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Arcade Brawl — Stickman Fight</title>
-<style>canvas{max-width:100vw!important;max-height:100vh!important;height:auto!important}body{overflow-x:hidden!important;overflow-y:auto}</style>
+<title>Arcade Brawl — Ragdoll Royale</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-body{background:
-  radial-gradient(ellipse at top,#1e293b 0%,#0a0b14 70%,#030305 100%);
-  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-height:100vh;
-  font-family:'Impact','Arial Black',system-ui,sans-serif;color:#fff;user-select:none;padding-top:10px;overflow-x:hidden}
-canvas{display:block;border-radius:10px;border:2px solid #475569;background:#0f172a;
-  box-shadow:0 0 40px rgba(71,85,105,.4)}
+html,body{background:radial-gradient(ellipse at top,#1a1030 0%,#06060f 65%,#000 100%);color:#fff;
+  font-family:'Impact','Arial Black',system-ui,sans-serif;user-select:none;overflow:hidden;height:100vh;width:100vw}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center}
+canvas{display:block;border-radius:10px;border:2px solid #3b2a5c;background:#0a0618;
+  box-shadow:0 0 50px rgba(139,92,246,.35);max-width:100vw;max-height:100vh}
+.wrap{position:relative;max-width:100vw;max-height:100vh}
 
-.hbtn{position:fixed;top:12px;left:12px;z-index:999;background:rgba(0,0,0,.75);color:#e2e8f0;
+.hbtn{position:fixed;top:12px;left:12px;z-index:999;background:rgba(0,0,0,.7);color:#e2e8f0;
   text-decoration:none;padding:6px 14px;border-radius:20px;font-size:13px;font-family:system-ui;
-  backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.15);transition:.2s}
-.hbtn:hover{background:rgba(220,38,38,.5)}
+  backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);transition:.2s}
+.hbtn:hover{background:rgba(220,38,38,.55)}
 
-.wrap{position:relative;max-width:100vw}
-
-/* HUD */
-.hud{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;
-  align-items:flex-start;gap:14px;pointer-events:none;z-index:5;font-family:system-ui}
-.hpbox{background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(6px);
-  border-radius:10px;padding:8px 14px;min-width:170px}
-.hpbox .row{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.15em;
-  text-transform:uppercase;font-weight:700;margin-bottom:4px}
-.hpbox .w{font-size:10px;color:#fbbf24;font-weight:900;letter-spacing:.1em}
-.hpbox .barwrap{height:12px;background:rgba(0,0,0,.4);border-radius:6px;overflow:hidden;
-  border:1px solid rgba(255,255,255,.1)}
-.hpbox .bar{height:100%;transition:width .18s ease}
-.hpbox .bar.ok  {background:linear-gradient(90deg,#4ade80,#16a34a)}
-.hpbox .bar.mid {background:linear-gradient(90deg,#fbbf24,#ea580c)}
-.hpbox .bar.low {background:linear-gradient(90deg,#f87171,#991b1b);animation:lowP 0.5s ease-in-out infinite}
+.hud{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;
+  gap:8px;pointer-events:none;z-index:5;font-family:system-ui;align-items:flex-start;flex-wrap:wrap}
+.card{background:rgba(5,5,15,.78);border:1.5px solid rgba(255,255,255,.14);backdrop-filter:blur(6px);
+  border-radius:9px;padding:6px 11px;min-width:150px;max-width:190px}
+.card .nr{display:flex;justify-content:space-between;align-items:center;margin-bottom:3px}
+.card .nm{font-size:11px;font-weight:900;letter-spacing:.12em;text-transform:uppercase}
+.card .wp{font-size:9px;font-weight:900;letter-spacing:.08em;color:#fbbf24;text-shadow:0 0 6px rgba(251,191,36,.4)}
+.card .bar-bg{height:9px;background:rgba(0,0,0,.45);border-radius:5px;overflow:hidden;
+  border:1px solid rgba(255,255,255,.08)}
+.card .bar{height:100%;transition:width .18s ease}
+.card .bar.ok{background:linear-gradient(90deg,#4ade80,#16a34a)}
+.card .bar.mid{background:linear-gradient(90deg,#fbbf24,#ea580c)}
+.card .bar.low{background:linear-gradient(90deg,#f87171,#991b1b);animation:lowP .5s ease-in-out infinite}
+.card .score{display:flex;gap:2px;margin-top:3px;font-size:10px;color:#cbd5e1}
+.card.dead{opacity:.45}
+.card.dead .nm::after{content:' ☠';color:#f87171}
 @keyframes lowP{0%,100%{opacity:1}50%{opacity:.5}}
-.hpbox .num{font-family:'JetBrains Mono',monospace;font-weight:900;font-size:14px;margin-top:3px}
-.hpbox.p1 .name{color:#60a5fa}
-.hpbox.p2 .name{color:#f87171}
-.hpbox.p3 .name{color:#a78bfa}
 
-/* Overlays */
+.center-info{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:5;
+  background:rgba(5,5,15,.78);border:1.5px solid rgba(255,255,255,.14);backdrop-filter:blur(6px);
+  border-radius:9px;padding:6px 14px;font-family:system-ui;font-size:11px;letter-spacing:.14em;
+  font-weight:800;text-transform:uppercase;color:#cbd5e1;pointer-events:none;text-align:center}
+.center-info .rd{color:#fbbf24;font-size:13px}
+.center-info .sub{color:#94a3b8;font-size:9px;letter-spacing:.2em;margin-top:2px;font-weight:600}
+
 .ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  background:rgba(5,5,15,.88);backdrop-filter:blur(6px);z-index:50;font-family:system-ui;padding:22px;
+  background:rgba(5,5,15,.9);backdrop-filter:blur(8px);z-index:50;font-family:system-ui;padding:22px;
   border-radius:10px;text-align:center}
 .ov.hidden{display:none}
-.ov h1{font-size:3.2rem;font-weight:900;letter-spacing:-.02em;
+.ov h1{font-size:3.2rem;font-weight:900;letter-spacing:-.02em;margin-bottom:8px;
   background:linear-gradient(135deg,#f43f5e,#a855f7,#06b6d4);-webkit-background-clip:text;background-clip:text;color:transparent;
-  text-shadow:0 0 30px rgba(168,85,247,.35);margin-bottom:4px}
-.ov .tag{color:#94a3b8;font-size:14px;letter-spacing:.15em;text-transform:uppercase;margin-bottom:18px}
-.ov p{color:#cbd5e1;font-size:14px;line-height:1.6;max-width:540px;margin-bottom:10px}
-.ks{display:grid;grid-template-columns:auto auto;gap:4px 18px;background:rgba(255,255,255,.04);
-  border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px 16px;margin:8px 0 14px;
-  font-size:12px;color:#cbd5e1;text-align:left}
-.ks b{color:#a855f7;font-weight:700;font-family:'JetBrains Mono',monospace}
-.modes,.weps{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;justify-content:center}
-.modebtn,.wepbtn{background:rgba(30,30,58,.75);color:#e2e8f0;border:2px solid rgba(255,255,255,.12);
-  padding:10px 20px;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;
-  font-family:system-ui;transition:.15s;letter-spacing:.03em}
-.modebtn.active,.wepbtn.active{background:linear-gradient(135deg,#a855f7,#7c3aed);border-color:#c084fc;
-  box-shadow:0 0 20px rgba(168,85,247,.5)}
-.modebtn:hover:not(.active),.wepbtn:hover:not(.active){border-color:rgba(255,255,255,.3);transform:translateY(-1px)}
-.wepbtn{width:120px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 10px}
-.wepbtn .ico{font-size:28px;line-height:1}
-.wepbtn .lbl{font-size:12px;letter-spacing:.05em}
-.wepbtn .dmg{font-size:10px;color:#94a3b8;font-family:'JetBrains Mono',monospace}
-.btn{background:linear-gradient(135deg,#f43f5e,#a855f7);color:#fff;border:none;padding:14px 38px;
-  border-radius:12px;font-size:17px;font-weight:800;cursor:pointer;letter-spacing:.05em;
-  transition:.15s;font-family:system-ui;box-shadow:0 4px 24px rgba(168,85,247,.45)}
-.btn:hover{transform:translateY(-2px);box-shadow:0 8px 32px rgba(244,63,94,.55)}
-.btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
-.winbanner{font-size:3.5rem;font-weight:900;letter-spacing:.04em;margin-bottom:12px;
-  text-shadow:0 0 40px currentColor}
-.winbanner.p1{color:#60a5fa}
-.winbanner.p2{color:#f87171}
-.winbanner.p3{color:#a78bfa}
-.winbanner.draw{color:#94a3b8}
-.sectionlabel{color:#cbd5e1;font-size:12px;letter-spacing:.2em;text-transform:uppercase;margin:4px 0 8px}
+  text-shadow:0 0 30px rgba(168,85,247,.3)}
+.ov h2{font-size:1.6rem;font-weight:800;margin-bottom:12px;color:#f0abfc}
+.ov p{max-width:580px;color:#cbd5e1;line-height:1.55;margin-bottom:14px;font-size:14px}
+.ov .mini{color:#94a3b8;font-size:11px;letter-spacing:.14em;text-transform:uppercase;margin-bottom:6px;font-weight:700}
+
+.setup-grid{display:grid;grid-template-columns:repeat(2,minmax(140px,1fr));gap:12px;margin-bottom:18px;max-width:420px}
+.setup-block{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:10px 12px;text-align:left}
+.setup-block label{display:block;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#94a3b8;font-weight:700;margin-bottom:6px}
+.pill-row{display:flex;gap:4px;flex-wrap:wrap}
+.pill{background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.15);color:#e2e8f0;
+  padding:4px 10px;border-radius:14px;cursor:pointer;font-size:12px;font-weight:700;
+  font-family:system-ui;transition:.15s}
+.pill:hover{background:rgba(168,85,247,.3)}
+.pill.on{background:linear-gradient(135deg,#a855f7,#6366f1);border-color:#f0abfc;color:#fff;box-shadow:0 0 10px rgba(168,85,247,.6)}
+
+.btn{background:linear-gradient(135deg,#f43f5e,#a855f7);color:#fff;border:none;padding:13px 32px;
+  font-size:16px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;border-radius:8px;
+  cursor:pointer;font-family:system-ui;box-shadow:0 6px 20px rgba(168,85,247,.45);transition:.18s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(168,85,247,.6)}
+.btn.sec{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);box-shadow:none;margin-left:8px}
+
+.controls-hint{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0;max-width:520px;font-size:12px}
+.ch-block{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:8px 12px;text-align:left}
+.ch-block .hd{font-size:10px;letter-spacing:.16em;text-transform:uppercase;font-weight:800;margin-bottom:4px}
+.ch-block.p1 .hd{color:#60a5fa}
+.ch-block.p2 .hd{color:#f87171}
+.ch-block .ln{color:#cbd5e1;margin-bottom:2px}
+.ch-block .k{display:inline-block;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);
+  padding:1px 6px;border-radius:4px;font-family:'JetBrains Mono',monospace;font-size:10px;margin-right:4px}
+
+.toast{position:absolute;top:84px;left:50%;transform:translateX(-50%);z-index:8;
+  background:rgba(14,10,30,.9);border:1.5px solid #a855f7;color:#fff;padding:7px 16px;border-radius:999px;
+  font-family:system-ui;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
+  pointer-events:none;opacity:0;transition:opacity .3s,transform .3s;text-shadow:0 0 8px rgba(168,85,247,.5)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+.endbrd{display:flex;flex-direction:column;gap:6px;margin:12px 0 18px;min-width:280px}
+.endrow{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,255,255,.12);border-radius:7px;padding:8px 14px;font-family:system-ui}
+.endrow.win{background:linear-gradient(90deg,rgba(251,191,36,.3),rgba(168,85,247,.15));border-color:#fbbf24}
+.endrow .pnm{font-weight:900;letter-spacing:.08em;text-transform:uppercase;font-size:13px}
+.endrow .psc{font-family:'JetBrains Mono',monospace;font-weight:900;font-size:16px;color:#fbbf24}
 </style>
 </head>
 <body>
-<a href="/" class="hbtn">← Games</a>
-
+<a href="/play/arcade-brawl" class="hbtn">← Back</a>
 <div class="wrap">
-  <canvas id="c" width="960" height="540"></canvas>
+  <canvas id="c" width="1280" height="720"></canvas>
+  <div class="hud" id="hud"></div>
+  <div class="center-info" id="centerInfo"><span class="rd">Round 1</span><div class="sub">First to 3 wins</div></div>
+  <div class="toast" id="toast"></div>
 
-  <!-- HUD -->
-  <div class="hud" id="hud">
-    <div class="hpbox p1">
-      <div class="row"><span class="name" id="n1">You</span><span class="w" id="w1">FIST</span></div>
-      <div class="barwrap"><div class="bar ok" id="b1" style="width:100%"></div></div>
-      <div class="num" id="hp1">100</div>
-    </div>
-    <!-- Enemy HP removed from the HUD by design — each opponent shows
-         its own green bar above its head instead. Keeps the HUD clean
-         and makes the HP bar a real game element. -->
-
-  </div>
-
-  <!-- Intro menu -->
   <div class="ov" id="menu">
-    <h1>Arcade Brawl</h1>
-    <div class="tag">Stickman Fight</div>
+    <h1>ARCADE BRAWL</h1>
+    <h2>Ragdoll Royale</h2>
+    <p>Chaotic 2-4 fighter ragdoll brawl on randomly generated trap stages. Air-dropped weapons parachute in — grab them, blast your opponents, then throw the empty gun at their face. Last ragdoll standing wins the round.</p>
 
-    <div class="sectionlabel">Mode</div>
-    <div class="modes">
-      <button class="modebtn active" data-mode="1v1">🥊 1 vs 1</button>
-      <button class="modebtn" data-mode="1v1v1">💥 1 vs 1 vs 1</button>
+    <div class="setup-grid">
+      <div class="setup-block">
+        <label>Fighters</label>
+        <div class="pill-row" id="pickTotal">
+          <button class="pill" data-v="2">2</button>
+          <button class="pill on" data-v="3">3</button>
+          <button class="pill" data-v="4">4</button>
+        </div>
+      </div>
+      <div class="setup-block">
+        <label>Humans</label>
+        <div class="pill-row" id="pickHumans">
+          <button class="pill on" data-v="1">1</button>
+          <button class="pill" data-v="2">2 (Co-op couch)</button>
+        </div>
+      </div>
     </div>
 
-    <div class="sectionlabel">Pick your weapon</div>
-    <div class="weps" id="weps"></div>
-
-    <div class="ks">
-      <div>Move</div><div><b>A D</b> or <b>← →</b></div>
-      <div>Jump</div><div><b>W</b> / <b>Space</b></div>
-      <div>Attack</div><div><b>Mouse Click</b> or <b>J</b></div>
+    <div class="controls-hint">
+      <div class="ch-block p1">
+        <div class="hd">Player 1 (Blue)</div>
+        <div class="ln"><span class="k">A</span><span class="k">D</span> move · <span class="k">W</span> jump</div>
+        <div class="ln"><span class="k">J</span> shoot · <span class="k">K</span> throw weapon</div>
+      </div>
+      <div class="ch-block p2">
+        <div class="hd">Player 2 (Red)</div>
+        <div class="ln"><span class="k">←</span><span class="k">→</span> move · <span class="k">↑</span> jump</div>
+        <div class="ln"><span class="k">1</span> shoot · <span class="k">2</span> throw weapon</div>
+      </div>
     </div>
-    <button class="btn" id="startBtn" disabled>Pick a weapon</button>
+
+    <div style="margin-top:4px">
+      <button class="btn" id="startBtn">Fight</button>
+    </div>
+    <p style="margin-top:14px;font-size:11px;color:#64748b;letter-spacing:.14em">
+      <span class="k" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);padding:1px 6px;border-radius:4px;font-family:monospace">SPACE</span> pause
+      · <span class="k" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);padding:1px 6px;border-radius:4px;font-family:monospace">ESC</span> menu
+    </p>
   </div>
 
-  <!-- Win overlay -->
-  <div class="ov hidden" id="winOv">
-    <div class="winbanner" id="winText">VICTORY</div>
-    <p id="winSub">You crushed them.</p>
+  <div class="ov hidden" id="pause">
+    <h1>PAUSED</h1>
+    <button class="btn" id="resumeBtn">Resume</button>
+    <button class="btn sec" id="quitBtn">Quit to Menu</button>
+  </div>
+
+  <div class="ov hidden" id="roundOver">
+    <div class="mini">Round <span id="rNum">1</span> Over</div>
+    <h2 id="rWinner">Blue wins!</h2>
+    <div class="endbrd" id="rBoard"></div>
+    <p style="font-size:11px;color:#94a3b8">Next round starts in <span id="rCount">3</span>s</p>
+  </div>
+
+  <div class="ov hidden" id="matchOver">
+    <div class="mini">Match Over</div>
+    <h1 id="mWinner">BLUE!</h1>
+    <div class="endbrd" id="mBoard"></div>
     <button class="btn" id="rematchBtn">Rematch</button>
+    <button class="btn sec" id="menuBtn">Menu</button>
   </div>
 </div>
 
-<script src="_esc-back.js"></script>
 <script>
-const C = document.getElementById('c');
-const ctx = C.getContext('2d');
-const W = C.width, H = C.height;
+// ============================================================
+//  Arcade Brawl — Ragdoll Royale
+//  2-4 fighter verlet-ragdoll brawler. Procedural trap stages,
+//  air-dropped weapons, throwable empty guns.
+// ============================================================
 
-// ─── Config ───────────────────────────────────────────────
-const G = 0.55;                 // gravity for jumps & projectiles
-const GROUND_Y = 470;           // default feet-line
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
 
-const COLORS = [
-  { name: 'You',        line: '#60a5fa', skin: '#dbeafe', accent: '#1d4ed8' },
-  { name: 'Red Bot',    line: '#f87171', skin: '#fecaca', accent: '#991b1b' },
-  { name: 'Purple Bot', line: '#c084fc', skin: '#e9d5ff', accent: '#6b21a8' },
-];
+// ===== CONSTANTS =====
+const GRAV = 0.55;
+const AIR = 0.985;
+const GROUND = 0.78;
+const MOVE_ACCEL = 1.8;
+const MOVE_MAX = 5.5;
+const JUMP_V = 13.5;
+const LAVA_Y = H - 30;
+const COLORS = {
+  p1: '#60a5fa', p2: '#f87171', p3: '#a78bfa', p4: '#fbbf24',
+  p1s:'#2563eb', p2s:'#dc2626', p3s:'#7c3aed', p4s:'#d97706',
+};
+const NAMES = ['Blue', 'Red', 'Violet', 'Gold'];
 
-// Damage multiplier by body part
-const PART_DMG = {
-  head: 1.5, torso: 1.0, upperArm: 0.4, lowerArm: 0.4, upperLeg: 0.6, lowerLeg: 0.5,
+// ===== GAME STATE =====
+const S = {
+  running: false,
+  paused: false,
+  mode: 'menu',          // menu|playing|roundOver|matchOver
+  totalFighters: 3,
+  humanCount: 1,
+  fighters: [],
+  platforms: [],
+  traps: [],
+  pickups: [],
+  crates: [],
+  projectiles: [],
+  effects: [],
+  blood: [],
+  round: 1,
+  scores: [0,0,0,0],
+  crateTimer: 4,
+  roundTime: 0,
+  nextRoundAt: 0,
+  lastSpawnSide: 0,
+  stageTheme: 0,
+  cam: { shake: 0 },
+  slowmo: 0,
 };
 
-// Weapons (base damage scaled by part multiplier on hit)
-// Damage tuned so a fight lasts ~30-60 seconds, not 3 seconds.
-// Rule of thumb: head shot should feel strong but not one-shot.
-// head 1.5× · torso 1.0× · legs 0.5-0.6× · arms 0.4×
-const WEAPONS = {
-  fist:    { label: 'Fist',    icon: '✊', base: 5,  reach: 46,  cool: 22, swing: 20, color: '#fef3c7' },
-  bat:     { label: 'Bat',     icon: '🏏', base: 12, reach: 76,  cool: 34, swing: 26, color: '#a16207' },
-  sword:   { label: 'Sword',   icon: '🗡️', base: 18, reach: 88,  cool: 36, swing: 28, color: '#e2e8f0' },
-  pistol:  { label: 'Pistol',  icon: '🔫', base: 14, reach: 480, cool: 22, swing: 12, color: '#334155', ranged: true, ammo: 8 },
-  grenade: { label: 'Grenade', icon: '💣', base: 32, reach: 0,   cool: 85, swing: 22, color: '#16a34a', throws: true, radius: 120, fuse: 90 },
-};
-
-// Maps. Flat ground line plus optional floating platforms.
-// `kill_x_min` / `kill_x_max` define horizontal kill lines (pits).
-const MAPS = [
-  { name: 'Desert Pit',  // all closed, best for first round
-    bg: ctx => {
-      const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#f59e0b'); g.addColorStop(.7, '#b45309'); g.addColorStop(1, '#78350f');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(0,0,0,.15)';
-      ctx.beginPath(); ctx.moveTo(0, 360);
-      ctx.quadraticCurveTo(240, 300, 480, 360);
-      ctx.quadraticCurveTo(720, 410, 960, 350);
-      ctx.lineTo(960, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
-    },
-    ground: 470, kills: { xMin: 20, xMax: 940 },
-    groundColor: '#92400e',
-    platforms: [],
-  },
-  { name: 'Factory',
-    bg: ctx => {
-      const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#1e3a8a'); g.addColorStop(1, '#0c0a1f');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(0,0,0,.35)';
-      for(let i = 0; i < 12; i++) ctx.fillRect(40 + i*75, 50 + (i%3)*20, 50, 160);
-    },
-    ground: 470, kills: { xMin: 300, xMax: 660 },  // central pit
-    groundColor: '#334155',
-    // Two ground slabs flank a pit from x=300 to x=660
-    // Narrower central pit — was 300+360gap+300, now 400+160gap+400
-    slabs: [{ x: 0, w: 400 }, { x: 560, w: 400 }],
-    platforms: [{ x: 420, y: 340, w: 120 }],
-  },
-  { name: 'Rooftop',
-    bg: ctx => {
-      const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#7c2d12'); g.addColorStop(1, '#431407');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = '#1c1917';
-      for(let i = 0; i < 8; i++){ const bx = i*130 + 20, bh = 100 + ((i*73)%80); ctx.fillRect(bx, H - 180 - bh, 100, bh); }
-    },
-    ground: 470, kills: { xMin: 60, xMax: 900 },
-    groundColor: '#57534e',
-    platforms: [],
-  },
-  { name: 'Sky Isles',
-    bg: ctx => {
-      const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#0891b2'); g.addColorStop(1, '#083344');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(255,255,255,.14)';
-      for(let i = 0; i < 5; i++){
-        const cx = i*190 + 40, cy = 100 + (i%2)*50;
-        ctx.beginPath(); ctx.arc(cx, cy, 30, 0, Math.PI*2);
-        ctx.arc(cx+30, cy, 26, 0, Math.PI*2);
-        ctx.arc(cx-30, cy+6, 22, 0, Math.PI*2); ctx.fill();
-      }
-    },
-    ground: 470, kills: { xMin: 20, xMax: 940 },
-    groundColor: '#78716c',
-    // Two bigger islands instead of three skinny ones — easier to not die
-    slabs: [{ x: 40, w: 380 }, { x: 540, w: 380 }],
-    platforms: [],
-  },
-];
-
-// ─── Game state ───────────────────────────────────────────
-let fighters = [];
-let projectiles = [];
-let particles = [];
-let currentMap = MAPS[0];
-let mode = '1v1';
-let playerWeapon = null;
-let gameState = 'menu';
-let frame = 0;
-
-// ─── Input ────────────────────────────────────────────────
-const keys = {};
-let mouseX = 0, mouseY = 0, clickBuffered = false;
-addEventListener('keydown', e => {
-  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
-  keys[e.code] = true;
-  if(e.code === 'KeyJ') clickBuffered = true;
-});
-addEventListener('keyup', e => keys[e.code] = false);
-C.addEventListener('mousemove', e => {
-  const r = C.getBoundingClientRect();
-  mouseX = (e.clientX - r.left) * (W / r.width);
-  mouseY = (e.clientY - r.top) * (H / r.height);
-});
-C.addEventListener('mousedown', e => { if(e.button === 0) clickBuffered = true; });
-
-// ─── Fighter factory ──────────────────────────────────────
-function createFighter(x, colorIdx, isAI, weaponKind){
-  return {
-    id: colorIdx, name: COLORS[colorIdx].name, color: COLORS[colorIdx],
-    x, y: GROUND_Y,                // y is feet position
-    vx: 0, vy: 0,
-    grounded: true,
-    facing: isAI ? -1 : 1,
-    hp: 100, maxHp: 100, alive: true,
-    isAI,
-    weapon: weaponKind, ammo: WEAPONS[weaponKind].ammo || Infinity,
-
-    // Animation state (procedural)
-    walkPhase: 0,                  // advances with movement, drives leg swing
-    attackPhase: 0,                // 0 = idle, counts UP to swing frames when attacking
-    hurtPhase: 0,                  // flinch timer
-    cooldown: 0,                   // frames until next attack allowed
-    jumpCool: 0,
-
-    // KO ragdoll state (only populated after death)
-    rag: null,
-
-    // AI
-    ai: { cool: 0, wantJump: 0, retarget: 0, targetIdx: null },
-  };
-}
-
-// ─── Update ───────────────────────────────────────────────
-function update(){
-  if(gameState !== 'fight') return;
-
-  // Player
-  const p = fighters[0];
-  if(p && p.alive) updatePlayer(p);
-  // AI
-  for(let i = 1; i < fighters.length; i++){
-    const f = fighters[i];
-    if(f.alive) updateAI(f);
+// ===== INPUT =====
+const keys = new Set();
+window.addEventListener('keydown', e => {
+  if ([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) e.preventDefault();
+  keys.add(e.key.toLowerCase());
+  if (e.code === 'Space' && S.mode === 'playing') togglePause();
+  if (e.key === 'Escape') {
+    if (S.mode === 'playing' && !S.paused) togglePause();
+    else if (S.paused) quitToMenu();
   }
-  // Physics (gravity / jumping) + idle animation
-  for(const f of fighters){
-    f.vy += G;
-    f.x += f.vx;
-    f.y += f.vy;
+});
+window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur', () => keys.clear());
 
-    // Landing on main ground or a slab
-    const g = groundYAt(f.x);
-    if(f.y >= g){
-      f.y = g;
-      f.vy = 0;
-      f.grounded = true;
+// ===== AUDIO (synth) =====
+let AC = null;
+function audio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ return null; } }
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function tone(freq, dur, type='square', gain=.08, dec=.5) {
+  const a = audio(); if (!a) return;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.value = freq; o.connect(g); g.connect(a.destination);
+  g.gain.value = gain; g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
+  if (dec !== .5) o.frequency.exponentialRampToValueAtTime(freq * dec, a.currentTime + dur);
+  o.start(); o.stop(a.currentTime + dur);
+}
+function noise(dur, cut=800, gain=.06) {
+  const a = audio(); if (!a) return;
+  const b = a.createBuffer(1, a.sampleRate * dur, a.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i=0;i<d.length;i++) d[i] = (Math.random()*2-1) * (1 - i/d.length);
+  const src = a.createBufferSource(); src.buffer = b;
+  const flt = a.createBiquadFilter(); flt.type='lowpass'; flt.frequency.value = cut;
+  const g = a.createGain(); g.gain.value = gain;
+  src.connect(flt); flt.connect(g); g.connect(a.destination);
+  src.start();
+}
+const SFX = {
+  shoot: () => { tone(820, .08, 'square', .06, .3); noise(.06, 2200, .04); },
+  rocket: () => { tone(220, .35, 'sawtooth', .08, .4); noise(.3, 600, .05); },
+  saber: () => { tone(380, .18, 'triangle', .07, 1.3); tone(760, .18, 'sine', .04, 1.5); },
+  snake: () => { tone(500, .13, 'sine', .05, 1.6); tone(920, .08, 'triangle', .04, 1.2); },
+  hit: () => { noise(.08, 1200, .09); tone(130, .07, 'square', .07, .3); },
+  explode: () => { noise(.45, 400, .12); tone(80, .35, 'sawtooth', .09, .3); },
+  jump: () => { tone(400, .09, 'triangle', .05, 1.4); },
+  pickup: () => { tone(880, .06, 'triangle', .05); tone(1320, .09, 'sine', .04); },
+  land: () => { noise(.07, 500, .05); },
+  ko: () => { tone(220, .5, 'sawtooth', .09, .25); tone(110, .5, 'triangle', .06, .3); },
+  crate: () => { noise(.12, 900, .07); tone(180, .1, 'square', .05, .4); },
+  win: () => { [523,659,784,1046].forEach((f,i) => setTimeout(() => tone(f, .18, 'triangle', .07), i*110)); },
+};
+
+// ===== STAGE GENERATION =====
+function genStage() {
+  S.platforms = [];
+  S.traps = [];
+  S.stageTheme = (S.stageTheme + 1) % 3;
+  const groundY = H - 90;
+  // ground: 2-3 segments with 1-2 wide gaps, each segment at least 220px
+  const MIN_SEG = 220;
+  const gaps = [];
+  if (Math.random() < 0.5) {
+    const gx = 300 + Math.random()*(W-600);
+    gaps.push([gx, gx + 100 + Math.random()*110]);
+  } else {
+    const gx1 = 260 + Math.random()*200;
+    const gx2 = gx1 + 400 + Math.random()*180;
+    gaps.push([gx1, gx1 + 90 + Math.random()*60]);
+    if (gx2 + 150 < W - 100) gaps.push([gx2, gx2 + 90 + Math.random()*60]);
+  }
+  let cursor = 0;
+  const seg = [];
+  gaps.sort((x,y) => x[0]-y[0]);
+  for (const [a,b] of gaps) {
+    if (a > cursor + MIN_SEG) seg.push([cursor, a]);
+    cursor = b;
+  }
+  if (cursor < W - MIN_SEG) seg.push([cursor, W]);
+  else if (seg.length === 0) seg.push([0, W]);
+  for (const [a,b] of seg) {
+    S.platforms.push({ x:a, y:groundY, w:b-a, h:LAVA_Y-groundY+4, type:'ground' });
+  }
+  // floating platforms: 3-5 at varied heights, well-spaced
+  const nFloat = 3 + Math.floor(Math.random()*3);
+  let tries = 0;
+  const floats = [];
+  while (floats.length < nFloat && tries < 50) {
+    tries++;
+    const pw = 140 + Math.random()*140;
+    const px = 60 + Math.random()*(W-120-pw);
+    const py = 180 + Math.random()*(groundY-260);
+    let ok = true;
+    for (const p of floats) {
+      if (Math.abs(p.y - py) < 60 && (px < p.x+p.w+40) && (px+pw+40 > p.x)) { ok = false; break; }
+    }
+    if (ok) {
+      floats.push({ x:px, y:py, w:pw, h:16, type:'float' });
+    }
+  }
+  for (const f of floats) S.platforms.push(f);
+
+  // Traps: never on more than one platform at once; keep at least 2 safe platforms for spawns
+  const trapCandidates = S.platforms.filter(p => p.w > 140);
+  const maxTraps = Math.min(2, Math.max(0, trapCandidates.length - 2));
+  const nTraps = Math.min(maxTraps, 1 + (Math.random() < 0.5 ? 1 : 0));
+  for (let i = 0; i < nTraps; i++) {
+    if (!trapCandidates.length) break;
+    const idx = Math.floor(Math.random()*trapCandidates.length);
+    const p = trapCandidates.splice(idx, 1)[0];
+    p.hasTrap = true;
+    const kind = Math.random() < 0.5 ? 'saw' : 'spike';
+    if (kind === 'saw') {
+      S.traps.push({ kind:'saw', x: p.x + 40 + Math.random()*(p.w-80), y: p.y - 18, r: 20, ang:0, platform:p });
     } else {
-      f.grounded = false;
-    }
-
-    // Walk animation phase
-    if(Math.abs(f.vx) > 0.5) f.walkPhase += Math.abs(f.vx) * 0.12;
-
-    // Decay attack / hurt / cool
-    if(f.attackPhase > 0) f.attackPhase++;
-    if(f.cooldown > 0) f.cooldown--;
-    if(f.hurtPhase > 0) f.hurtPhase--;
-    if(f.jumpCool > 0) f.jumpCool--;
-
-    // Run melee hit check during active swing frames (now part of
-    // physics update, so it fires every frame instead of being tied to
-    // the render pass — fixes "only the first swing dealt damage").
-    if(f.attackPhase > 0 && f.alive) checkMeleeHit(f);
-
-    // End attack animation
-    const swing = WEAPONS[f.weapon].swing;
-    if(f.attackPhase > swing) f.attackPhase = 0;
-
-    // Friction
-    if(f.grounded) f.vx *= 0.82;
-
-    // Keep within map
-    if(f.x < 10) { f.x = 10; f.vx = 0; }
-    if(f.x > W - 10) { f.x = W - 10; f.vx = 0; }
-
-    // Pit death
-    if(f.alive && f.y > H + 40){ killFighter(f); }
-    // Alternately fall off left/right if those are kill zones
-    if(f.alive && isInKillZone(f.x) && f.y > GROUND_Y + 10){ killFighter(f); }
-  }
-  // Update KO ragdolls (fallen bodies simulated as simple particles)
-  for(const f of fighters){ if(f.rag) updateRagdoll(f.rag); }
-
-  // Projectiles
-  for(let i = projectiles.length - 1; i >= 0; i--){
-    const pr = projectiles[i];
-    if(pr.kind === 'bullet'){
-      pr.x += pr.vx; pr.y += pr.vy; pr.life--;
-      let hit = false;
-      for(const other of fighters){
-        if(!other.alive || other === pr.owner) continue;
-        const parts = fighterPartsHitboxes(other);
-        for(const part of parts){
-          if(Math.abs(pr.x - part.x) < part.r && Math.abs(pr.y - part.y) < part.r + 2){
-            applyHit(other, part.name, pr.dmg, pr.owner, Math.sign(pr.vx));
-            spawnParticles(pr.x, pr.y, '#fbbf24', 6);
-            hit = true; break;
-          }
-        }
-        if(hit) break;
-      }
-      if(hit || pr.life <= 0 || pr.x < -20 || pr.x > W + 20) projectiles.splice(i, 1);
-    } else if(pr.kind === 'grenade'){
-      pr.vy += G * 0.7;
-      pr.x += pr.vx; pr.y += pr.vy;
-      // Bounce off ground
-      const g = groundYAt(pr.x);
-      if(pr.y > g){ pr.y = g; pr.vy = -pr.vy * 0.4; pr.vx *= 0.7; }
-      if(pr.x < 10) { pr.x = 10; pr.vx *= -0.6; }
-      if(pr.x > W - 10) { pr.x = W - 10; pr.vx *= -0.6; }
-      pr.fuse--;
-      if(pr.fuse <= 0){
-        // Boom
-        const r = WEAPONS.grenade.radius;
-        for(const other of fighters){
-          if(!other.alive) continue;
-          const parts = fighterPartsHitboxes(other);
-          for(const part of parts){
-            const d = Math.hypot(part.x - pr.x, part.y - pr.y);
-            if(d < r){
-              const falloff = 1 - d / r;
-              applyHit(other, part.name, WEAPONS.grenade.base * falloff, pr.owner, Math.sign(part.x - pr.x));
-            }
-          }
-        }
-        spawnParticles(pr.x, pr.y, '#fbbf24', 40);
-        spawnParticles(pr.x, pr.y, '#ef4444', 20);
-        projectiles.splice(i, 1);
-      }
+      const sx = p.x + 30 + Math.random()*(p.w-100);
+      S.traps.push({ kind:'spike', x: sx, y: p.y - 10, w: 44, platform:p });
     }
   }
-
-  // Particles
-  for(const pa of particles){
-    pa.x += pa.vx; pa.y += pa.vy; pa.vy += 0.3; pa.life--;
-  }
-  particles = particles.filter(pa => pa.life > 0);
-
-  updateHUD();
 }
 
-function groundYAt(x){
-  const m = currentMap;
-  // Default ground
-  let g = GROUND_Y;
-  // Check slabs (if map has pits)
-  if(m.slabs){
-    let onSlab = false;
-    for(const s of m.slabs){ if(x >= s.x && x <= s.x + s.w){ onSlab = true; break; } }
-    if(!onSlab) g = H + 200;  // free fall through pit
-  }
-  return g;
-}
-function isInKillZone(x){
-  const m = currentMap;
-  if(m.slabs) return false;  // slabs already handle pits
-  if(m.kills) return x < m.kills.xMin || x > m.kills.xMax;
-  return false;
-}
-
-// ─── Player controller ────────────────────────────────────
-function updatePlayer(p){
-  const spec = WEAPONS[p.weapon];
-  const left  = keys.KeyA || keys.ArrowLeft;
-  const right = keys.KeyD || keys.ArrowRight;
-  const speed = 3.2;
-  if(left)  { p.vx = Math.max(p.vx - 0.6, -speed); p.facing = -1; }
-  if(right) { p.vx = Math.min(p.vx + 0.6,  speed); p.facing = 1; }
-
-  // Face mouse when attacking
-  if(clickBuffered) p.facing = mouseX > p.x ? 1 : -1;
-
-  // Jump
-  if((keys.Space || keys.KeyW || keys.ArrowUp) && p.grounded && p.jumpCool === 0){
-    p.vy = -10; p.grounded = false; p.jumpCool = 10;
-  }
-
-  // Attack
-  if(clickBuffered && p.cooldown === 0 && p.attackPhase === 0){
-    doAttack(p, mouseX, mouseY);
-  }
-  clickBuffered = false;
+// ===== FIGHTERS =====
+function makeFighter(x, y, idx, isHuman, p2Controls) {
+  const c = ['p1','p2','p3','p4'][idx];
+  const node = (ox, oy) => ({ x:x+ox, y:y+oy, px:x+ox, py:y+oy });
+  const f = {
+    idx, isHuman, p2Controls,
+    name: NAMES[idx],
+    color: COLORS[c], colorShade: COLORS[c+'s'],
+    hp: 100, maxHp: 100,
+    alive: true,
+    invuln: 1.8,  // spawn protection
+    deathT: 0,
+    dropped: false,
+    facing: idx % 2 === 0 ? 1 : -1,
+    weapon: null,
+    grounded: false,
+    groundedT: 0,
+    nodes: [
+      node(0, 0),      // 0 pelvis
+      node(0, -22),    // 1 chest
+      node(0, -42),    // 2 head
+      node(-12, -14),  // 3 handL
+      node(12, -14),   // 4 handR
+      node(-5, 22),    // 5 footL
+      node(5, 22),     // 6 footR
+    ],
+    sticks: [
+      [0,1,22], [1,2,20],
+      [1,3,18], [1,4,18],
+      [0,5,24], [0,6,24],
+    ],
+    input: { mv:0, jmp:false, jmpWas:false, fire:false, fireWas:false, thrw:false, thrwWas:false },
+    cooldown: 0,
+    aiState: { nextDecision:0, action:'wander', target:null, jumpWas:0, fireWas:0, panicJump:0 },
+    walkT: 0,
+    stunT: 0,
+  };
+  return f;
 }
 
-// ─── AI controller ────────────────────────────────────────
-function updateAI(f){
-  const ai = f.ai;
-  const spec = WEAPONS[f.weapon];
+function fighterPelvis(f) { return f.nodes[0]; }
+function fighterChest(f) { return f.nodes[1]; }
+function fighterHead(f) { return f.nodes[2]; }
+function fighterHand(f) { return f.facing > 0 ? f.nodes[4] : f.nodes[3]; }
 
-  // Pick a target periodically
-  if(ai.retarget-- <= 0){
-    let best = null, bestD = Infinity;
-    for(const other of fighters){
-      if(other === f || !other.alive) continue;
-      const d = Math.hypot(other.x - f.x, other.y - f.y);
-      if(d < bestD){ bestD = d; best = other; }
+// ===== VERLET STEP =====
+function integrate(f) {
+  // sink and freeze dead ragdolls that fell past the screen
+  if (!f.alive && fighterPelvis(f).y > H + 40) {
+    for (const n of f.nodes) {
+      n.y = H + 20; n.py = n.y; n.px = n.x;
     }
-    ai.targetIdx = best ? fighters.indexOf(best) : null;
-    ai.retarget = 30 + Math.floor(Math.random() * 40);
+    return;
   }
-  const target = ai.targetIdx !== null ? fighters[ai.targetIdx] : null;
-  if(!target || !target.alive) return;
+  for (const n of f.nodes) {
+    let dx = (n.x - n.px) * (f.grounded ? GROUND : AIR);
+    let dy = (n.y - n.py) * (f.grounded ? GROUND : AIR);
+    // clamp max velocity
+    const maxv = 28;
+    if (Math.abs(dx) > maxv) dx = Math.sign(dx)*maxv;
+    if (Math.abs(dy) > maxv) dy = Math.sign(dy)*maxv;
+    n.px = n.x; n.py = n.y;
+    n.x += dx;
+    n.y += dy + GRAV;
+  }
+}
 
-  const dx = target.x - f.x;
-  const dist = Math.hypot(dx, target.y - f.y);
-  f.facing = dx > 0 ? 1 : -1;
+function applyControl(f) {
+  if (!f.alive) return;
+  const pelvis = fighterPelvis(f);
+  const chest = fighterChest(f);
+  const head = fighterHead(f);
 
-  // Keep optimal distance for weapon
-  const sweet = spec.ranged ? 240 : spec.reach * 0.75;
-  const speed = 2.6;
-  const wantDir = dist > sweet + 30 ? Math.sign(dx)
-                  : dist < sweet - 30 ? -Math.sign(dx) : 0;
+  // horizontal input
+  const mv = f.input.mv;
+  if (mv !== 0) {
+    const cur = pelvis.x - pelvis.px;
+    const delta = mv * MOVE_ACCEL;
+    let newVx = cur + delta;
+    if (Math.abs(newVx) > MOVE_MAX) newVx = Math.sign(newVx)*MOVE_MAX;
+    pelvis.px = pelvis.x - newVx;
+    f.facing = mv > 0 ? 1 : -1;
+    f.walkT += 0.25;
+  } else {
+    f.walkT *= 0.85;
+  }
 
-  // SAFETY: refuse to step off solid ground into a pit OR into a
-  // kill-zone edge (Rooftop / Desert). Peek a couple of foot-lengths
-  // ahead; if the ground drops away or we'd cross the kill line,
-  // hold position — or jump if a safe landing exists past the gap.
-  const unsafeAt = (x) => groundYAt(x) > f.y + 40 || isInKillZone(x);
-  let willStep = wantDir;
-  if(wantDir !== 0 && f.grounded){
-    const peekX = f.x + wantDir * 30;
-    if(unsafeAt(peekX)){
-      const landingX = f.x + wantDir * 110;         // roughly a jump arc
-      const canJumpOver = !unsafeAt(landingX)
-        && Math.abs(target.x - landingX) < Math.abs(target.x - f.x);
-      if(canJumpOver && ai.wantJump <= 0){
-        f.vy = -10; f.grounded = false; ai.wantJump = 45;
-        f.vx = wantDir * speed;
+  // jump
+  if (f.input.jmp && !f.input.jmpWas && (f.grounded || f.groundedT > 0)) {
+    for (const n of f.nodes) n.py = n.y + JUMP_V;
+    f.grounded = false;
+    f.groundedT = 0;
+    SFX.jump();
+  }
+  f.input.jmpWas = f.input.jmp;
+
+  // upright bias — pull chest above pelvis, head above chest
+  const chTarget = { x: pelvis.x, y: pelvis.y - 22 };
+  chest.x += (chTarget.x - chest.x) * 0.28;
+  chest.y += (chTarget.y - chest.y) * 0.28;
+  const hdTarget = { x: chest.x + f.facing*1.5, y: chest.y - 20 };
+  head.x += (hdTarget.x - head.x) * 0.26;
+  head.y += (hdTarget.y - head.y) * 0.26;
+
+  // feet want to be below pelvis (walking cycle visible)
+  const swing = Math.sin(f.walkT) * (Math.abs(pelvis.x - pelvis.px) * 2);
+  const foot1 = f.nodes[5], foot2 = f.nodes[6];
+  const fTargetY = pelvis.y + 22;
+  const f1Target = { x: pelvis.x - 6 + swing, y: fTargetY + Math.max(0,-swing)*1.5 };
+  const f2Target = { x: pelvis.x + 6 - swing, y: fTargetY + Math.max(0, swing)*1.5 };
+  foot1.x += (f1Target.x - foot1.x) * 0.18;
+  foot1.y += (f1Target.y - foot1.y) * 0.18;
+  foot2.x += (f2Target.x - foot2.x) * 0.18;
+  foot2.y += (f2Target.y - foot2.y) * 0.18;
+
+  // hand target: holding weapon forward, else ride shoulders
+  const handFree = f.nodes[f.facing > 0 ? 3 : 4];
+  const handWep = f.nodes[f.facing > 0 ? 4 : 3];
+  if (f.weapon) {
+    const wTarget = { x: chest.x + f.facing*14, y: chest.y - 2 };
+    handWep.x += (wTarget.x - handWep.x) * 0.35;
+    handWep.y += (wTarget.y - handWep.y) * 0.35;
+  } else {
+    const wTarget = { x: chest.x + f.facing*8, y: chest.y + 2 };
+    handWep.x += (wTarget.x - handWep.x) * 0.2;
+    handWep.y += (wTarget.y - handWep.y) * 0.2;
+  }
+  const fTarget = { x: chest.x - f.facing*10, y: chest.y + 4 };
+  handFree.x += (fTarget.x - handFree.x) * 0.18;
+  handFree.y += (fTarget.y - handFree.y) * 0.18;
+}
+
+function constrainSticks(f) {
+  for (let iter = 0; iter < 6; iter++) {
+    for (const [a,b,len] of f.sticks) {
+      const na = f.nodes[a], nb = f.nodes[b];
+      const dx = nb.x - na.x, dy = nb.y - na.y;
+      const d = Math.sqrt(dx*dx + dy*dy) || 0.0001;
+      const diff = (len - d) / d * 0.5;
+      na.x -= dx * diff; na.y -= dy * diff;
+      nb.x += dx * diff; nb.y += dy * diff;
+    }
+  }
+}
+
+function collideNode(n, f) {
+  // platforms
+  f.grounded = false;
+  for (const p of S.platforms) {
+    if (n.x < p.x || n.x > p.x + p.w) continue;
+    if (n.y > p.y && n.y < p.y + p.h + 4) {
+      // coming from above
+      const prevY = n.py;
+      if (prevY <= p.y + 2) {
+        n.y = p.y;
+        n.py = n.y + Math.min(0, n.py - n.y); // kill downward velocity, keep upward
       } else {
-        willStep = 0;
+        // inside — push to nearest edge
+        const dTop = n.y - p.y, dBot = (p.y + p.h) - n.y;
+        if (dTop < dBot) { n.y = p.y; n.py = n.y; }
       }
     }
   }
+}
 
-  if(willStep !== 0){
-    f.vx = Math.max(Math.min(f.vx + willStep * 0.4, speed), -speed);
+function collideFighter(f) {
+  // check all nodes against all platforms, and grounded if any foot rests
+  let grounded = false;
+  for (let i = 0; i < f.nodes.length; i++) {
+    const n = f.nodes[i];
+    for (const p of S.platforms) {
+      if (n.x < p.x - 2 || n.x > p.x + p.w + 2) continue;
+      if (n.y >= p.y && n.y <= p.y + p.h + 4) {
+        const prevInside = n.py >= p.y && n.py <= p.y + p.h + 4;
+        if (!prevInside && n.py < p.y) {
+          // came from above
+          n.y = p.y;
+          const vy = n.y - n.py;
+          if (vy > 0) n.py = n.y;
+          if (i === 5 || i === 6) grounded = true;
+        } else if (prevInside) {
+          // squeezed inside — pop out to nearest edge
+          const options = [
+            { d: n.y - p.y, nx: n.x, ny: p.y },
+            { d: (p.y + p.h) - n.y, nx: n.x, ny: p.y + p.h },
+            { d: n.x - p.x, nx: p.x, ny: n.y },
+            { d: (p.x + p.w) - n.x, nx: p.x + p.w, ny: n.y },
+          ].sort((a,b) => a.d - b.d);
+          n.x = options[0].nx; n.y = options[0].ny;
+          n.px = n.x; n.py = n.y;
+        }
+      }
+    }
+    // screen bounds
+    if (n.x < 4) { n.x = 4; n.px = n.x; }
+    if (n.x > W-4) { n.x = W-4; n.px = n.x; }
+    if (n.y < 4) { n.y = 4; n.py = n.y; }
+  }
+  f.grounded = grounded;
+  if (grounded) f.groundedT = 0.12;
+  else f.groundedT = Math.max(0, f.groundedT - 1/60);
+}
+
+// ===== WEAPONS =====
+const WEP_SPECS = {
+  pistol:    { name:'PISTOL',    ammo:8,  dmg:12, cd:0.22, color:'#fbbf24', speed:16, sfx:'shoot' },
+  saber:     { name:'LIGHTSABER',ammo:12, dmg:35, cd:0.35, color:'#06b6d4', speed:0,  sfx:'saber' },
+  rocket:    { name:'ROCKETLAUNCHER', ammo:2, dmg:55, cd:0.9, color:'#f97316', speed:9, sfx:'rocket' },
+  snake:     { name:'SNAKE GUN', ammo:5,  dmg:9,  cd:0.55, color:'#84cc16', speed:7,  sfx:'snake' },
+};
+const WEP_KEYS = ['pistol','saber','rocket','snake'];
+
+function spawnCrate() {
+  const x = 100 + Math.random()*(W-200);
+  const type = WEP_KEYS[Math.floor(Math.random()*WEP_KEYS.length)];
+  S.crates.push({ x, y: 40, vy: 0, type, opened: false, swing: 0 });
+  SFX.crate();
+  showToast(`AIRDROP: ${WEP_SPECS[type].name}`);
+}
+
+function updateCrates(dt) {
+  for (const c of S.crates) {
+    if (c.opened) continue;
+    c.vy += GRAV * 0.12;  // parachute falls slowly
+    c.y += c.vy;
+    c.swing += 0.05;
+    // land?
+    for (const p of S.platforms) {
+      if (c.x < p.x + 4 || c.x > p.x + p.w - 4) continue;
+      if (c.y > p.y - 18 && c.y < p.y + 6) {
+        c.y = p.y - 18;
+        c.opened = true;
+        // convert to pickup
+        S.pickups.push({ x: c.x, y: p.y - 10, type: c.type, platform: p, bobT: 0 });
+        break;
+      }
+    }
+    if (c.y > H + 40) c.opened = true; // vanish
+  }
+  S.crates = S.crates.filter(c => !c.opened);
+}
+
+function updatePickups(dt) {
+  for (const p of S.pickups) {
+    p.bobT += dt;
+  }
+}
+
+function tryPickup(f) {
+  if (f.weapon) return;
+  const pel = fighterPelvis(f);
+  for (let i = 0; i < S.pickups.length; i++) {
+    const p = S.pickups[i];
+    const dx = pel.x - p.x, dy = pel.y + 10 - p.y;  // pelvis + body height ≈ feet level
+    if (dx*dx + dy*dy < 36*36) {
+      f.weapon = { type: p.type, ammo: WEP_SPECS[p.type].ammo, cd: 0 };
+      S.pickups.splice(i, 1);
+      SFX.pickup();
+      return;
+    }
+  }
+}
+
+function fireWeapon(f) {
+  if (!f.weapon || f.weapon.cd > 0 || f.weapon.ammo <= 0) return;
+  const spec = WEP_SPECS[f.weapon.type];
+  const hand = fighterHand(f);
+  const chest = fighterChest(f);
+  const dir = f.facing;
+  f.weapon.cd = spec.cd;
+  f.weapon.ammo--;
+  SFX[spec.sfx]();
+
+  const originX = hand.x + dir*8;
+  const originY = hand.y;
+
+  if (f.weapon.type === 'pistol') {
+    S.projectiles.push({ kind:'bullet', x:originX, y:originY, vx:dir*spec.speed, vy: -0.4,
+      dmg:spec.dmg, color:spec.color, life:1.0, from:f.idx, r:3 });
+  } else if (f.weapon.type === 'saber') {
+    // melee cone right in front
+    const chX = chest.x + dir*16, chY = chest.y;
+    for (const t of S.fighters) {
+      if (!t.alive || t === f) continue;
+      const tc = fighterChest(t);
+      const dx = tc.x - chX, dy = tc.y - chY;
+      if (dx*dx + dy*dy < 48*48 && Math.sign(dx) === dir) {
+        applyDamage(t, spec.dmg, dir*7, -4, f);
+      }
+    }
+    S.effects.push({ kind:'slash', x: chX, y: chY, dir, life: 0.18, lifeMax: 0.18 });
+    S.cam.shake = Math.max(S.cam.shake, 6);
+  } else if (f.weapon.type === 'rocket') {
+    S.projectiles.push({ kind:'rocket', x:originX, y:originY, vx:dir*spec.speed, vy:-0.5,
+      dmg:spec.dmg, color:spec.color, life:2.5, from:f.idx, r:5, trail:[] });
+  } else if (f.weapon.type === 'snake') {
+    // 3 bullets in snake pattern
+    for (let i = 0; i < 3; i++) {
+      S.projectiles.push({ kind:'snakebullet', x:originX, y:originY + (i-1)*2, vx:dir*spec.speed,
+        vy:0, baseY: originY + (i-1)*2, wave:(i*0.6), t:0,
+        dmg:spec.dmg, color:spec.color, life:1.3, from:f.idx, r:3, dir });
+    }
+  }
+
+  // recoil
+  const pel = fighterPelvis(f);
+  pel.px += dir * (f.weapon.type === 'rocket' ? 3 : 1.2);
+}
+
+function throwWeapon(f) {
+  if (!f.weapon) return;
+  const hand = fighterHand(f);
+  const chest = fighterChest(f);
+  const dir = f.facing;
+  const type = f.weapon.type;
+  f.weapon = null;
+  const vx = dir * 14 + (chest.x - chest.x) * 0;
+  const vy = -4;
+  S.projectiles.push({ kind:'thrown', x: hand.x + dir*10, y: hand.y,
+    vx, vy, dmg: 30, color: WEP_SPECS[type].color, life: 2.2, from: f.idx, r: 8,
+    spin: 0, spinV: dir * 0.4, type });
+  SFX.shoot();
+}
+
+// ===== PROJECTILES =====
+function updateProjectiles(dt) {
+  for (let i = S.projectiles.length - 1; i >= 0; i--) {
+    const pr = S.projectiles[i];
+    pr.life -= dt;
+    if (pr.life <= 0) { S.projectiles.splice(i, 1); continue; }
+
+    if (pr.kind === 'bullet') {
+      pr.x += pr.vx;
+      pr.y += pr.vy;
+      pr.vy += GRAV * 0.08;
+    } else if (pr.kind === 'rocket') {
+      pr.x += pr.vx;
+      pr.y += pr.vy;
+      pr.vy += GRAV * 0.05;
+      pr.trail.push({ x: pr.x, y: pr.y, life: 0.3 });
+      if (pr.trail.length > 12) pr.trail.shift();
+    } else if (pr.kind === 'snakebullet') {
+      pr.t += dt;
+      pr.x += pr.vx;
+      pr.vy = Math.sin(pr.t * 11 + pr.wave) * 3.5;
+      pr.y += pr.vy;
+    } else if (pr.kind === 'thrown') {
+      pr.x += pr.vx;
+      pr.y += pr.vy;
+      pr.vy += GRAV * 0.5;
+      pr.spin += pr.spinV;
+    }
+
+    // collide platforms
+    let hitPlatform = null;
+    for (const p of S.platforms) {
+      if (pr.x > p.x && pr.x < p.x+p.w && pr.y > p.y && pr.y < p.y+p.h) {
+        hitPlatform = p; break;
+      }
+    }
+    // collide fighters
+    let hitFighter = null;
+    for (const t of S.fighters) {
+      if (!t.alive || t.idx === pr.from) continue;
+      for (const n of t.nodes) {
+        const dx = n.x - pr.x, dy = n.y - pr.y;
+        if (dx*dx + dy*dy < (16 + pr.r)*(16 + pr.r)) {
+          hitFighter = t; break;
+        }
+      }
+      if (hitFighter) break;
+    }
+
+    if (hitFighter) {
+      if (pr.kind === 'rocket') {
+        explode(pr.x, pr.y, pr.dmg, 90, pr.from);
+      } else {
+        applyDamage(hitFighter, pr.dmg, pr.vx*0.7, pr.vy*0.5, S.fighters[pr.from] || null);
+      }
+      S.projectiles.splice(i, 1);
+      continue;
+    }
+    if (hitPlatform) {
+      if (pr.kind === 'rocket') {
+        explode(pr.x, pr.y, pr.dmg, 90, pr.from);
+        S.projectiles.splice(i, 1);
+        continue;
+      }
+      if (pr.kind === 'thrown') {
+        // bounce once
+        if (pr.y <= hitPlatform.y + 4) { pr.y = hitPlatform.y - 2; pr.vy = -Math.abs(pr.vy)*0.4; pr.vx *= 0.7; }
+        else if (pr.x < hitPlatform.x + hitPlatform.w/2) { pr.vx = -Math.abs(pr.vx)*0.5; pr.x = hitPlatform.x - 2; }
+        else { pr.vx = Math.abs(pr.vx)*0.5; pr.x = hitPlatform.x + hitPlatform.w + 2; }
+        if (Math.abs(pr.vx) < 0.5 && Math.abs(pr.vy) < 1) {
+          S.projectiles.splice(i, 1);
+          // leave weapon as pickup?
+          S.pickups.push({ x: pr.x, y: pr.y - 5, type: pr.type, bobT: 0 });
+          continue;
+        }
+      } else {
+        S.projectiles.splice(i, 1);
+        continue;
+      }
+    }
+    // offscreen
+    if (pr.x < -40 || pr.x > W+40 || pr.y > H + 40) {
+      S.projectiles.splice(i, 1);
+    }
+  }
+}
+
+function explode(x, y, baseDmg, radius, fromIdx) {
+  S.effects.push({ kind:'boom', x, y, r:5, maxR:radius, life:0.4, lifeMax:0.4 });
+  S.cam.shake = Math.max(S.cam.shake, 14);
+  SFX.explode();
+  for (const t of S.fighters) {
+    if (!t.alive) continue;
+    const tc = fighterChest(t);
+    const dx = tc.x - x, dy = tc.y - y;
+    const d = Math.sqrt(dx*dx + dy*dy) || 1;
+    if (d > radius) continue;
+    const falloff = 1 - d/radius;
+    const dmg = baseDmg * falloff * (t.idx === fromIdx ? 0.5 : 1);
+    const kx = (dx/d) * 18 * falloff;
+    const ky = (dy/d) * 18 * falloff - 5;
+    applyDamage(t, dmg, kx, ky, S.fighters[fromIdx] || null);
+  }
+}
+
+// ===== DAMAGE / DEATH =====
+function applyDamage(t, dmg, kx, ky, from) {
+  if (!t.alive) return;
+  if (t.invuln > 0) return;
+  t.hp -= dmg;
+  t.stunT = 0.3;
+  // knockback: offset all nodes' previous positions to add velocity
+  for (const n of t.nodes) {
+    n.px -= kx;
+    n.py -= ky;
+  }
+  // blood splatter
+  const c = fighterChest(t);
+  for (let i=0;i<6;i++) {
+    S.blood.push({ x:c.x, y:c.y, vx:(Math.random()-.5)*6+kx*0.3, vy:(Math.random()-.5)*4+ky*0.3-1,
+      life: 0.6 + Math.random()*0.4, color:'#ef4444' });
+  }
+  SFX.hit();
+  if (t.hp <= 0) killFighter(t);
+}
+
+function killFighter(t) {
+  if (!t.alive) return;
+  t.alive = false;
+  t.hp = 0;
+  t.deathT = 0;
+  // drop weapon as pickup
+  if (t.weapon) {
+    const h = fighterHand(t);
+    S.pickups.push({ x: h.x, y: h.y, type: t.weapon.type, bobT: 0 });
+    t.weapon = null;
+  }
+  // final spin
+  const ch = fighterChest(t);
+  const pel = fighterPelvis(t);
+  const spin = (Math.random() - 0.5) * 8;
+  ch.px -= spin; pel.px += spin;
+  ch.py -= 4;
+  S.cam.shake = Math.max(S.cam.shake, 8);
+  SFX.ko();
+  checkRoundEnd();
+}
+
+function checkRoundEnd() {
+  const aliveCount = S.fighters.filter(f => f.alive).length;
+  if (aliveCount <= 1 && S.mode === 'playing') {
+    const winner = S.fighters.find(f => f.alive);
+    if (winner) S.scores[winner.idx]++;
+    S.mode = 'roundOver';
+    S.nextRoundAt = performance.now() + 3400;
+    S.slowmo = 0.5;
+    showRoundOver(winner);
+  }
+}
+
+function showRoundOver(winner) {
+  document.getElementById('rNum').textContent = S.round;
+  document.getElementById('rWinner').textContent = winner ? `${winner.name} wins the round!` : 'Draw — everyone down!';
+  document.getElementById('rWinner').style.color = winner ? winner.color : '#94a3b8';
+  const bd = document.getElementById('rBoard'); bd.innerHTML = '';
+  for (let i = 0; i < S.totalFighters; i++) {
+    const row = document.createElement('div');
+    row.className = 'endrow' + (winner && winner.idx === i ? ' win' : '');
+    row.innerHTML = `<span class="pnm" style="color:${COLORS['p'+(i+1)]}">${NAMES[i]}</span><span class="psc">${S.scores[i]}</span>`;
+    bd.appendChild(row);
+  }
+  document.getElementById('roundOver').classList.remove('hidden');
+  // match over?
+  if (S.scores.some(s => s >= 3)) {
+    setTimeout(() => showMatchOver(), 2200);
+  }
+}
+
+function startNextRound() {
+  document.getElementById('roundOver').classList.add('hidden');
+  S.round++;
+  initRound();
+}
+
+function showMatchOver() {
+  document.getElementById('roundOver').classList.add('hidden');
+  const champIdx = S.scores.indexOf(Math.max(...S.scores.slice(0, S.totalFighters)));
+  document.getElementById('mWinner').textContent = NAMES[champIdx].toUpperCase() + ' WINS!';
+  document.getElementById('mWinner').style.color = COLORS['p'+(champIdx+1)];
+  const bd = document.getElementById('mBoard'); bd.innerHTML = '';
+  const sorted = S.scores.map((s,i) => ({s,i})).slice(0, S.totalFighters).sort((a,b) => b.s - a.s);
+  for (const { s, i } of sorted) {
+    const row = document.createElement('div');
+    row.className = 'endrow' + (i === champIdx ? ' win' : '');
+    row.innerHTML = `<span class="pnm" style="color:${COLORS['p'+(i+1)]}">${NAMES[i]}</span><span class="psc">${s}</span>`;
+    bd.appendChild(row);
+  }
+  document.getElementById('matchOver').classList.remove('hidden');
+  S.mode = 'matchOver';
+  SFX.win();
+}
+
+// ===== INPUT ROUTING =====
+function readInput(f) {
+  const p2 = f.p2Controls;
+  if (f.isHuman) {
+    if (!p2) {
+      f.input.mv = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+      f.input.jmp = keys.has('w');
+      f.input.fire = keys.has('j');
+      f.input.thrw = keys.has('k');
+    } else {
+      f.input.mv = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0);
+      f.input.jmp = keys.has('arrowup');
+      f.input.fire = keys.has('1');
+      f.input.thrw = keys.has('2');
+    }
   } else {
-    f.vx *= 0.7;
-  }
-
-  // Occasional random jump (less frequent now that we jump on gaps)
-  if(f.grounded && ai.wantJump-- <= 0 && Math.random() < 0.008){
-    f.vy = -9; f.grounded = false; ai.wantJump = 80;
-  }
-
-  // Attack when in reach. Most windows result in a swing; a small
-  // human-feel miss chance keeps the AI from being unreactable.
-  if(f.cooldown === 0 && f.attackPhase === 0){
-    const inReach = spec.ranged ? dist < spec.reach : dist < spec.reach + 10;
-    if(inReach){
-      if(Math.random() < 0.85){ doAttack(f, target.x, target.y); }
-      else { f.cooldown = 6; }
-    }
+    aiControl(f);
   }
 }
 
-// ─── Attack dispatch ──────────────────────────────────────
-function doAttack(f, aimX, aimY){
-  const spec = WEAPONS[f.weapon];
-  f.attackPhase = 1;
-  f.attackHit = false;        // reset: each swing gets one fresh hit
-  f.cooldown = spec.cool;
-
-  if(spec.ranged){
-    // Pistol: insta-fire bullet
-    if(f.ammo <= 0){
-      // Out of ammo — fall back to fist for the rest of the round
-      f.weapon = 'fist'; f.ammo = Infinity; return;
+// ===== AI =====
+function aiControl(f) {
+  const s = f.aiState;
+  s.nextDecision -= 1/60;
+  if (s.nextDecision <= 0) {
+    s.nextDecision = 0.12 + Math.random()*0.12;
+    // choose action: get weapon or hunt
+    const pel = fighterPelvis(f);
+    if (!f.weapon && S.pickups.length) {
+      // nearest pickup
+      let best = null, bd = 1e9;
+      for (const p of S.pickups) {
+        const d = Math.abs(p.x - pel.x) + Math.abs(p.y - pel.y)*0.6;
+        if (d < bd) { bd = d; best = p; }
+      }
+      if (best) { s.action = 'getpickup'; s.target = best; }
+    } else {
+      // nearest enemy
+      let best = null, bd = 1e9;
+      for (const t of S.fighters) {
+        if (!t.alive || t === f) continue;
+        const tp = fighterPelvis(t);
+        const d = Math.abs(tp.x - pel.x) + Math.abs(tp.y - pel.y)*0.6;
+        if (d < bd) { bd = d; best = t; }
+      }
+      s.action = best ? 'hunt' : 'wander';
+      s.target = best;
     }
-    f.ammo--;
-    const ang = Math.atan2(aimY - (f.y - 60), aimX - f.x);
-    projectiles.push({
-      kind: 'bullet',
-      x: f.x + Math.cos(ang) * 30, y: (f.y - 60) + Math.sin(ang) * 6,
-      vx: Math.cos(ang) * 16, vy: Math.sin(ang) * 16,
-      owner: f, dmg: spec.base, life: 50,
-    });
-    spawnParticles(f.x + Math.cos(ang) * 32, f.y - 60, '#fde68a', 4);
-  } else if(spec.throws){
-    // Grenade
-    const ang = Math.atan2(aimY - (f.y - 50), aimX - f.x);
-    projectiles.push({
-      kind: 'grenade',
-      x: f.x + Math.cos(ang) * 20, y: f.y - 60,
-      vx: Math.cos(ang) * 9, vy: Math.sin(ang) * 9 - 3,
-      fuse: spec.fuse, owner: f,
-    });
   }
-  // Melee hit detection happens in the middle of the swing animation
-  // (handled in checkMeleeHit which runs each frame while attackPhase is active)
+
+  const pel = fighterPelvis(f);
+  let targetX = pel.x, targetY = pel.y;
+  if (s.action === 'getpickup' && s.target) {
+    targetX = s.target.x; targetY = s.target.y;
+    if (S.pickups.indexOf(s.target) === -1) { s.target = null; s.nextDecision = 0; }
+  } else if (s.action === 'hunt' && s.target && s.target.alive) {
+    const tp = fighterPelvis(s.target);
+    targetX = tp.x; targetY = tp.y;
+  } else {
+    // wander
+    targetX = pel.x + (Math.random() < 0.5 ? -50 : 50);
+  }
+
+  const dx = targetX - pel.x;
+  const absdx = Math.abs(dx);
+  const dy = targetY - pel.y;
+
+  // movement
+  if (absdx > 15) f.input.mv = Math.sign(dx);
+  else if (s.action === 'hunt' && absdx < 80 && f.weapon && f.weapon.type !== 'saber') f.input.mv = 0;
+  else if (absdx < 10) f.input.mv = 0;
+  else f.input.mv = Math.sign(dx);
+
+  // jump logic: if target higher, or gap ahead, or ledge ahead
+  let needJump = false;
+  if (dy < -40 && absdx < 180 && f.grounded) needJump = true;
+  // detect gap in front
+  const checkX = pel.x + f.input.mv * 28;
+  const checkY = pel.y + 40;
+  let groundAhead = false;
+  for (const p of S.platforms) {
+    if (checkX >= p.x && checkX <= p.x+p.w && checkY >= p.y - 10 && checkY <= p.y + p.h + 20) {
+      groundAhead = true; break;
+    }
+  }
+  if (!groundAhead && f.grounded && f.input.mv !== 0 && Math.random() < 0.9) needJump = true;
+  // lava below very close
+  if (pel.y > LAVA_Y - 120 && f.grounded) needJump = true;
+  f.input.jmp = needJump && Math.random() < 0.85;
+
+  // fire if hunting and in line
+  f.input.fire = false;
+  f.input.thrw = false;
+  if (s.action === 'hunt' && s.target && s.target.alive && f.weapon) {
+    const tp = fighterPelvis(s.target);
+    const dxT = tp.x - pel.x;
+    const sameDir = Math.sign(dxT) === f.facing || absdx < 25;
+    const vertOK = Math.abs(tp.y - pel.y) < 60;
+    const range = f.weapon.type === 'saber' ? 50 : (f.weapon.type === 'snake' ? 240 : 420);
+    if (sameDir && vertOK && Math.abs(dxT) < range) {
+      f.input.fire = Math.random() < 0.9;
+    }
+    // throw when out of ammo and close
+    if (f.weapon.ammo <= 0 && Math.abs(dxT) < 200 && sameDir) {
+      f.input.thrw = Math.random() < 0.5;
+    }
+  }
+  // face target when hunting
+  if (s.action === 'hunt' && s.target && s.target.alive && absdx > 8) {
+    const tp = fighterPelvis(s.target);
+    if (Math.abs(tp.x - pel.x) > 6) f.facing = Math.sign(tp.x - pel.x);
+  }
 }
 
-// Called during active frames of melee swing (frame 6-12 of the animation)
-function checkMeleeHit(f){
-  const spec = WEAPONS[f.weapon];
-  if(spec.ranged || spec.throws) return;
-  // Only in the sweet-spot of the swing (middle portion)
-  const sweetStart = Math.floor(spec.swing * 0.35);
-  const sweetEnd   = Math.floor(spec.swing * 0.75);
-  if(f.attackPhase < sweetStart || f.attackPhase > sweetEnd) return;
-  if(f.attackHit) return;   // only hit once per swing
-
-  const hitX = f.x + f.facing * (spec.reach * 0.6);
-  const hitY = f.y - 55 + Math.sin((f.attackPhase / spec.swing) * Math.PI) * 10;
-
-  for(const other of fighters){
-    if(other === f || !other.alive) continue;
-    const parts = fighterPartsHitboxes(other);
-    for(const part of parts){
-      const d = Math.hypot(part.x - hitX, part.y - hitY);
-      if(d < spec.reach * 0.45){
-        applyHit(other, part.name, spec.base, f, f.facing);
-        f.attackHit = true;
-        return;
+// ===== TRAPS =====
+function updateTraps(dt) {
+  for (const t of S.traps) {
+    if (t.kind === 'saw') t.ang += 0.3;
+    // damage fighters standing on it
+    for (const f of S.fighters) {
+      if (!f.alive) continue;
+      let hit = false;
+      if (t.kind === 'saw') {
+        for (const n of f.nodes) {
+          const dx = n.x - t.x, dy = n.y - t.y;
+          if (dx*dx + dy*dy < (t.r + 6)*(t.r + 6)) { hit = true; break; }
+        }
+      } else if (t.kind === 'spike') {
+        for (const n of f.nodes) {
+          if (n.x > t.x && n.x < t.x + t.w && Math.abs(n.y - t.y) < 12) { hit = true; break; }
+        }
+      }
+      if (hit && f.stunT <= 0.01) {
+        applyDamage(f, t.kind === 'saw' ? 35 : 25, (Math.random()-.5)*8, -10, null);
+      }
+    }
+  }
+  // lava
+  for (const f of S.fighters) {
+    if (!f.alive) continue;
+    for (const n of f.nodes) {
+      if (n.y > LAVA_Y) {
+        killFighter(f);
+        break;
       }
     }
   }
 }
 
-// ─── Hit / damage ─────────────────────────────────────────
-function applyHit(target, partName, base, source, knockDir){
-  if(!target.alive) return;
-  if(target.hurtPhase > 10) return;      // i-frame: no re-hit for 10 frames
-  const mul = PART_DMG[partName] || 1;
-  const dmg = Math.max(1, Math.round(base * mul));
-  target.hp = Math.max(0, target.hp - dmg);
-  target.hurtPhase = 22;                 // 10f i-frames + ~12f flinch visual
-  // Little knockback
-  target.vx += knockDir * (1 + base / 20);
-  target.vy -= 2;
-  spawnParticles(target.x, target.y - 50, '#dc2626', 6);
-  // Damage number float
-  particles.push({
-    x: target.x + (Math.random() - .5) * 20, y: target.y - 80,
-    vx: 0, vy: -1.5, life: 32,
-    color: partName === 'head' ? '#fbbf24' : '#f87171',
-    text: '-' + dmg, isText: true,
-  });
-  if(target.hp === 0) killFighter(target);
+// ===== DEAD RAGDOLL UPDATE =====
+function updateDeadRagdoll(f, dt) {
+  f.deathT += dt;
+  // keep physics running, but if it's been >3.5s and the round is still going, nothing to do
+  // ragdolls disappear only at round reset
 }
 
-function killFighter(f){
-  f.alive = false;
-  // Spawn KO ragdoll — simple joint chain that falls with gravity
-  f.rag = createRagdoll(f);
-  spawnParticles(f.x, f.y - 60, '#dc2626', 20);
-  setTimeout(() => {
-    const alive = fighters.filter(x => x.alive);
-    if(gameState === 'fight' && alive.length <= 1){
-      gameState = 'ended';
-      showWinScreen(alive[0] || null);
+// ===== FIGHTER UPDATE =====
+function updateFighters(dt) {
+  for (const f of S.fighters) {
+    readInput(f);
+    f.stunT = Math.max(0, f.stunT - dt);
+    f.invuln = Math.max(0, f.invuln - dt);
+    f.cooldown = Math.max(0, f.cooldown - dt);
+    if (f.weapon) f.weapon.cd = Math.max(0, f.weapon.cd - dt);
+    if (f.alive) {
+      // fire handling
+      if (f.input.fire && !f.input.fireWas) {
+        if (f.weapon && f.weapon.ammo > 0) fireWeapon(f);
+        else tryPickup(f);
+      }
+      f.input.fireWas = f.input.fire;
+      // throw
+      if (f.input.thrw && !f.input.thrwWas) {
+        if (f.weapon) throwWeapon(f);
+      }
+      f.input.thrwWas = f.input.thrw;
+      // auto pickup walk-over
+      tryPickup(f);
+      applyControl(f);
+    } else {
+      updateDeadRagdoll(f, dt);
     }
-  }, 600);
+    integrate(f);
+    constrainSticks(f);
+    collideFighter(f);
+  }
 }
 
-// ─── Hitboxes for a stickman (used by projectiles + melee) ──
-function fighterPartsHitboxes(f){
-  const s = buildSkeleton(f);  // positions of head/torso/limbs
-  return [
-    { name: 'head',      x: s.head.x,     y: s.head.y,     r: 15 },
-    { name: 'torso',     x: s.torso.cx,   y: s.torso.cy,   r: 16 },
-    { name: 'upperArm',  x: s.armUpR.x,   y: s.armUpR.y,   r: 7 },
-    { name: 'lowerArm',  x: s.armLoR.x,   y: s.armLoR.y,   r: 7 },
-    { name: 'upperArm',  x: s.armUpL.x,   y: s.armUpL.y,   r: 7 },
-    { name: 'lowerArm',  x: s.armLoL.x,   y: s.armLoL.y,   r: 7 },
-    { name: 'upperLeg',  x: s.legUpL.x,   y: s.legUpL.y,   r: 8 },
-    { name: 'lowerLeg',  x: s.legLoL.x,   y: s.legLoL.y,   r: 8 },
-    { name: 'upperLeg',  x: s.legUpR.x,   y: s.legUpR.y,   r: 8 },
-    { name: 'lowerLeg',  x: s.legLoR.x,   y: s.legLoR.y,   r: 8 },
+// ===== EFFECTS / BLOOD =====
+function updateEffects(dt) {
+  for (let i = S.effects.length - 1; i >= 0; i--) {
+    const e = S.effects[i];
+    e.life -= dt;
+    if (e.kind === 'boom') e.r += 10;
+    if (e.life <= 0) S.effects.splice(i, 1);
+  }
+  for (let i = S.blood.length - 1; i >= 0; i--) {
+    const b = S.blood[i];
+    b.life -= dt;
+    b.x += b.vx; b.y += b.vy;
+    b.vy += GRAV * 0.4;
+    b.vx *= 0.96;
+    if (b.life <= 0 || b.y > H) S.blood.splice(i, 1);
+  }
+}
+
+// ===== TOAST =====
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1600);
+}
+
+// ===== HUD =====
+function renderHud() {
+  const hud = document.getElementById('hud');
+  hud.innerHTML = '';
+  // left side: P1, P2
+  const left = document.createElement('div');
+  left.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
+  const right = document.createElement('div');
+  right.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end';
+  for (let i = 0; i < S.totalFighters; i++) {
+    const f = S.fighters[i];
+    const card = document.createElement('div');
+    card.className = 'card' + (f.alive ? '' : ' dead');
+    const hpPct = Math.max(0, f.hp) / f.maxHp * 100;
+    const barCls = hpPct > 60 ? 'ok' : hpPct > 30 ? 'mid' : 'low';
+    const wep = f.weapon ? `<div class="wp">${WEP_SPECS[f.weapon.type].name} · ${f.weapon.ammo}</div>` : '<div class="wp" style="color:#64748b">FISTS</div>';
+    card.innerHTML = `
+      <div class="nr"><div class="nm" style="color:${f.color}">${f.name}</div>${wep}</div>
+      <div class="bar-bg"><div class="bar ${barCls}" style="width:${hpPct}%"></div></div>
+      <div class="score">Rounds: ${S.scores[i]}</div>
+    `;
+    if (i < 2) left.appendChild(card);
+    else right.appendChild(card);
+  }
+  hud.appendChild(left);
+  hud.appendChild(right);
+  // center: round #
+  document.getElementById('centerInfo').innerHTML = `<span class="rd">Round ${S.round}</span><div class="sub">First to 3 wins</div>`;
+}
+
+// ===== RENDER =====
+function render() {
+  const shakeX = (Math.random() - 0.5) * S.cam.shake;
+  const shakeY = (Math.random() - 0.5) * S.cam.shake;
+  S.cam.shake *= 0.85;
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+
+  drawBackground();
+  drawLava();
+  drawPlatforms();
+  drawTraps();
+  drawPickups();
+  drawCrates();
+  drawBlood();
+  drawFighters();
+  drawProjectiles();
+  drawEffects();
+
+  ctx.restore();
+}
+
+function drawBackground() {
+  const grd = ctx.createLinearGradient(0, 0, 0, H);
+  const themes = [
+    ['#2b0d55','#180530','#06060f'],
+    ['#4c1d24','#1a080d','#06060f'],
+    ['#0e3a4c','#06111f','#030308'],
   ];
+  const t = themes[S.stageTheme];
+  grd.addColorStop(0, t[0]);
+  grd.addColorStop(0.55, t[1]);
+  grd.addColorStop(1, t[2]);
+  ctx.fillStyle = grd;
+  ctx.fillRect(0, 0, W, H);
+  // distant silhouettes
+  ctx.fillStyle = 'rgba(0,0,0,.45)';
+  ctx.beginPath();
+  ctx.moveTo(0, H - 180);
+  for (let i = 0; i <= 20; i++) {
+    const x = i * (W/20);
+    const y = H - 180 - Math.sin(i * 0.9 + S.stageTheme) * 40 - Math.abs(Math.sin(i * 1.7)) * 30;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
+  ctx.fill();
+  // stars
+  ctx.fillStyle = 'rgba(255,255,255,.4)';
+  for (let i = 0; i < 40; i++) {
+    const x = (i * 97) % W;
+    const y = (i * 53) % 200;
+    ctx.fillRect(x, y, 1, 1);
+  }
 }
 
-// ─── Skeleton builder (procedural animation) ──────────────
-// Returns {head, torso, armUpL, armLoL, armUpR, armLoR, legUpL, legLoL, legUpR, legLoR}
-// All in world coordinates. Pose depends on walk / attack / hurt phases.
-function buildSkeleton(f){
-  const spec = WEAPONS[f.weapon];
-  const walk = Math.sin(f.walkPhase);               // -1..1, leg cadence
-  const walk2 = Math.sin(f.walkPhase * 2);          // 2x speed, bob
-  const moving = Math.abs(f.vx) > 0.5;
-  const inAir = !f.grounded;
-
-  // Idle breathing — always on, subtle
-  const idle = Math.sin(frame * 0.05) * 1.4;
-  // Body bob during walk — hips rise & fall
-  const bob = moving ? Math.abs(walk) * -3 : 0;
-  // Attack windup crouch — fighter dips slightly before the swing
-  const windupT = f.attackPhase > 0 && f.attackPhase < 6 ? f.attackPhase / 6 : 0;
-  const settleT = f.attackPhase > spec.swing - 6 ? (spec.swing - f.attackPhase) / 6 : 0;
-  const crouch = windupT * 6 + settleT * 3;
-
-  // Hurt: body leans AWAY from the hit, head jerks back further
-  // (hurtPhase = 22 at impact → 10 remaining = i-frames only, no visual)
-  const hurtFrac = Math.max(0, (f.hurtPhase - 10) / 12);
-  const hurtLean = hurtFrac > 0 ? -f.facing * hurtFrac * 7 : 0;
-  const hurtHead = hurtLean * 1.6;
-
-  // Lean slightly INTO the walking direction — feels like momentum
-  const moveLean = moving ? Math.sign(f.vx) * 2 : 0;
-
-  // Base points
-  // Chunkier proportions — user said the old 115px-tall rail was too
-  // thin and stretched. Pulls everything about 15% shorter and wider.
-  const hipY = f.y - 40 + bob + crouch + idle * 0.2;
-  const torsoTop = hipY - 36;                 // shorter torso (was 44)
-  const headY = torsoTop - 18;                // slightly larger head (bigger gap from torso top)
-
-  const torso = {
-    cx: f.x + hurtLean * 0.4 + moveLean * 0.5,
-    cy: (hipY + torsoTop) / 2,
-    topX: f.x + hurtLean + moveLean, topY: torsoTop,
-    botX: f.x, botY: hipY,
-  };
-  const head = {
-    x: torso.topX + hurtHead * 0.4,
-    y: headY + hurtHead * 0.15 - Math.abs(walk) * 0.8,  // head bob
-  };
-
-  // Legs — exaggerated swing during walking, knees tuck in-air
-  const legSwing = inAir ? 0.25 : (moving ? walk * 0.55 : 0);
-  const kneeRise = moving ? Math.max(0, walk) * 6 : 0;
-  // Wider stance (hip width 16 vs 8) gives the fighter a solid base
-  const legUpL = { x: f.x - 8 - legSwing * 3, y: hipY + 12 - legSwing * 12 };
-  const legUpR = { x: f.x + 8 + legSwing * 3, y: hipY + 12 + legSwing * 12 };
-  const legLoL = { x: f.x - 8 + legSwing * 14, y: f.y - 2 - (inAir ? 14 : kneeRise * (walk > 0 ? 1 : 0)) };
-  const legLoR = { x: f.x + 8 - legSwing * 14, y: f.y - 2 - (inAir ? 8  : kneeRise * (walk < 0 ? 1 : 0)) };
-
-  // Arms — idle sway + walk counterswing + attack animation
-  const idleArm = Math.sin(frame * 0.05 + f.id) * 0.1;
-  const armSwing = -walk * 0.45 + idleArm;
-  // Wider shoulders & hips for a chunkier silhouette
-  const shoulderL = { x: torso.topX - 14, y: torso.topY + 4 };
-  const shoulderR = { x: torso.topX + 14, y: torso.topY + 4 };
-
-  let armUpR = { x: shoulderR.x + armSwing * 10, y: shoulderR.y + 20 - Math.abs(armSwing) * 5 };
-  let armLoR = { x: armUpR.x + armSwing * 14, y: armUpR.y + 20 };
-  let armUpL = { x: shoulderL.x - armSwing * 10, y: shoulderL.y + 20 - Math.abs(armSwing) * 5 };
-  let armLoL = { x: armUpL.x - armSwing * 14, y: armUpL.y + 20 };
-
-  // Arms raised in air (cartoon jump pose)
-  if(inAir){
-    armUpR = { x: shoulderR.x + 6, y: shoulderR.y - 6 };
-    armLoR = { x: armUpR.x + 10, y: armUpR.y - 14 };
-    armUpL = { x: shoulderL.x - 6, y: shoulderL.y - 6 };
-    armLoL = { x: armUpL.x - 10, y: armUpL.y - 14 };
+function drawLava() {
+  const g = ctx.createLinearGradient(0, LAVA_Y - 20, 0, H);
+  g.addColorStop(0, 'rgba(249,115,22,.0)');
+  g.addColorStop(0.25, 'rgba(249,115,22,.9)');
+  g.addColorStop(1, '#7c2d12');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, LAVA_Y - 10, W, H - LAVA_Y + 10);
+  // wavy top
+  ctx.fillStyle = '#fb923c';
+  ctx.beginPath();
+  for (let x = 0; x <= W; x += 10) {
+    const y = LAVA_Y + Math.sin(x*0.04 + performance.now()*0.003) * 3;
+    if (x === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
   }
-
-  // Attack animation (right arm — the weapon-holding one)
-  let weaponAng = 0;
-  if(f.attackPhase > 0){
-    const t = f.attackPhase / spec.swing;              // 0..1
-    const ease = Math.sin(t * Math.PI);                // 0 → 1 → 0, smooth
-    if(spec.throws){
-      // Overhand throw: back → overhead → release forward
-      const a = -1.2 + t * 2.6;
-      armUpR = { x: shoulderR.x + f.facing * Math.cos(a) * 16, y: shoulderR.y + Math.sin(a) * 16 };
-      armLoR = { x: armUpR.x + f.facing * Math.cos(a + 0.5) * 20, y: armUpR.y + Math.sin(a + 0.5) * 20 };
-      // Other arm cocks back for balance
-      armUpL = { x: shoulderL.x - f.facing * 8, y: shoulderL.y + 4 };
-      armLoL = { x: armUpL.x - f.facing * 10, y: armUpL.y + 14 };
-    } else if(spec.ranged){
-      // Pistol: aim forward, free hand supports
-      armUpR = { x: shoulderR.x + f.facing * 12, y: shoulderR.y + 6 - ease * 2 };
-      armLoR = { x: armUpR.x + f.facing * 16, y: armUpR.y + 2 - ease * 3 };
-      armUpL = { x: shoulderL.x + f.facing * 2,  y: shoulderL.y + 10 };
-      armLoL = { x: armUpL.x + f.facing * 10, y: armUpL.y + 6 };
-    } else {
-      // Melee: wide arc from above-behind → forward → below
-      const a = -1.6 + t * 3.0;
-      armUpR = { x: shoulderR.x + f.facing * Math.cos(a) * 16, y: shoulderR.y + Math.sin(a) * 16 };
-      armLoR = { x: armUpR.x + f.facing * Math.cos(a + 0.3) * 22, y: armUpR.y + Math.sin(a + 0.3) * 22 };
-      // Back arm cocks for torque
-      armUpL = { x: shoulderL.x - f.facing * 6 * ease, y: shoulderL.y + 12 };
-      armLoL = { x: armUpL.x - f.facing * 14 * ease, y: armUpL.y + 14 };
-      weaponAng = a + 0.3;
-      // Forward lunge
-      torso.cx += f.facing * ease * 3;
-      torso.topX += f.facing * ease * 3;
-    }
-  }
-
-  return { head, torso, armUpL, armLoL, armUpR, armLoR,
-           legUpL, legLoL, legUpR, legLoR, weaponAng, shoulderL, shoulderR };
+  ctx.lineTo(W, LAVA_Y+6); ctx.lineTo(0, LAVA_Y+6); ctx.closePath();
+  ctx.fill();
 }
 
-// ─── Rendering ────────────────────────────────────────────
-function draw(){
-  currentMap.bg(ctx);
-
-  // Ground
-  if(currentMap.slabs){
-    for(const s of currentMap.slabs){
-      ctx.fillStyle = currentMap.groundColor;
-      ctx.fillRect(s.x, currentMap.ground, s.w, H - currentMap.ground);
-      ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 2;
-      ctx.strokeRect(s.x, currentMap.ground, s.w, H - currentMap.ground);
+function drawPlatforms() {
+  for (const p of S.platforms) {
+    // shadow / depth
+    ctx.fillStyle = '#1a0a30';
+    ctx.fillRect(p.x, p.y, p.w, p.h);
+    // top highlight
+    const topG = ctx.createLinearGradient(0, p.y, 0, p.y + 16);
+    topG.addColorStop(0, '#5b21b6');
+    topG.addColorStop(1, '#2a0a55');
+    ctx.fillStyle = topG;
+    ctx.fillRect(p.x, p.y, p.w, 7);
+    // seam
+    ctx.strokeStyle = 'rgba(255,255,255,.07)';
+    ctx.lineWidth = 1;
+    for (let x = p.x + 20; x < p.x + p.w; x += 24) {
+      ctx.beginPath(); ctx.moveTo(x, p.y + 1); ctx.lineTo(x, p.y + p.h - 2); ctx.stroke();
     }
-  } else {
-    ctx.fillStyle = currentMap.groundColor;
-    ctx.fillRect(0, currentMap.ground, W, H - currentMap.ground);
-    ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(0, currentMap.ground); ctx.lineTo(W, currentMap.ground); ctx.stroke();
+    // bright top edge line
+    ctx.strokeStyle = '#a78bfa';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + p.w, p.y); ctx.stroke();
   }
-  // Floating platforms
-  if(currentMap.platforms) for(const p of currentMap.platforms){
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(p.x, p.y, p.w, 12);
-  }
+}
 
-  // Fighters (sorted: alive ones in front)
-  const order = [...fighters].sort((a, b) => (a.alive?1:0) - (b.alive?1:0));
-  for(const f of order){
-    if(f.alive) drawFighter(f);
-    else if(f.rag) drawRagdoll(f);
-  }
-
-  // Projectiles
-  for(const pr of projectiles){
-    if(pr.kind === 'bullet'){
-      ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(pr.x - pr.vx * 0.6, pr.y - pr.vy * 0.6); ctx.lineTo(pr.x, pr.y); ctx.stroke();
-    } else if(pr.kind === 'grenade'){
-      ctx.fillStyle = '#16a34a'; ctx.beginPath(); ctx.arc(pr.x, pr.y, 7, 0, Math.PI*2); ctx.fill();
-      ctx.strokeStyle = '#052e16'; ctx.lineWidth = 2; ctx.stroke();
-      if(pr.fuse < 30 && Math.floor(pr.fuse / 4) % 2 === 0){
-        ctx.fillStyle = '#fef3c7';
-        ctx.beginPath(); ctx.arc(pr.x, pr.y - 10, 3, 0, Math.PI*2); ctx.fill();
+function drawTraps() {
+  for (const t of S.traps) {
+    if (t.kind === 'saw') {
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.rotate(t.ang);
+      // outer teeth
+      ctx.fillStyle = '#e5e7eb';
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const ro = t.r;
+        const ri = t.r - 6;
+        ctx.lineTo(Math.cos(a) * ro, Math.sin(a) * ro);
+        ctx.lineTo(Math.cos(a + 0.13) * ri, Math.sin(a + 0.13) * ri);
       }
-    }
-  }
-
-  // Particles
-  for(const pa of particles){
-    if(pa.isText){
-      ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = pa.color;
-      ctx.globalAlpha = Math.min(1, pa.life / 20);
-      ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3;
-      ctx.strokeText(pa.text, pa.x, pa.y);
-      ctx.fillText(pa.text, pa.x, pa.y);
-    } else {
-      ctx.fillStyle = pa.color;
-      ctx.globalAlpha = Math.min(1, pa.life / 20);
-      ctx.beginPath(); ctx.arc(pa.x, pa.y, 2.5, 0, Math.PI*2); ctx.fill();
-    }
-  }
-  ctx.globalAlpha = 1;
-}
-
-function drawFighter(f){
-  const s = buildSkeleton(f);
-  const col = f.color;
-  const limbW = 7;                           // thicker bones (was 5)
-  const hurtFlash = f.hurtPhase > 0 && Math.floor(f.hurtPhase / 3) % 2 === 0;
-  const lineCol = hurtFlash ? '#fecaca' : col.line;
-
-  // Shadow
-  ctx.fillStyle = 'rgba(0,0,0,.35)';
-  ctx.beginPath(); ctx.ellipse(f.x, f.y + 6, 20, 5, 0, 0, Math.PI*2); ctx.fill();
-
-  // Legs
-  stroke(s.torso.botX - 8, s.torso.botY, s.legUpL.x, s.legUpL.y, lineCol, limbW);
-  stroke(s.legUpL.x, s.legUpL.y, s.legLoL.x, s.legLoL.y, lineCol, limbW);
-  stroke(s.torso.botX + 8, s.torso.botY, s.legUpR.x, s.legUpR.y, lineCol, limbW);
-  stroke(s.legUpR.x, s.legUpR.y, s.legLoR.x, s.legLoR.y, lineCol, limbW);
-
-  // Torso
-  stroke(s.torso.topX, s.torso.topY, s.torso.botX, s.torso.botY, lineCol, limbW + 2);
-
-  // Left arm (background)
-  stroke(s.shoulderL.x, s.shoulderL.y, s.armUpL.x, s.armUpL.y, lineCol, limbW);
-  stroke(s.armUpL.x, s.armUpL.y, s.armLoL.x, s.armLoL.y, lineCol, limbW);
-
-  // Right arm (foreground — holds weapon)
-  stroke(s.shoulderR.x, s.shoulderR.y, s.armUpR.x, s.armUpR.y, lineCol, limbW);
-  stroke(s.armUpR.x, s.armUpR.y, s.armLoR.x, s.armLoR.y, lineCol, limbW);
-
-  // Head — slightly larger (14 vs 11) to match the chunkier body
-  ctx.fillStyle = col.skin;
-  ctx.beginPath(); ctx.arc(s.head.x, s.head.y, 14, 0, Math.PI*2); ctx.fill();
-  ctx.strokeStyle = lineCol; ctx.lineWidth = 3; ctx.stroke();
-  // Eye
-  ctx.fillStyle = '#111';
-  ctx.beginPath(); ctx.arc(s.head.x + f.facing * 4, s.head.y - 1, 2.2, 0, Math.PI*2); ctx.fill();
-
-  // Swing trail — a quick white arc behind the weapon during melee.
-  // Makes attacks unmistakable, especially the AI's.
-  if(f.attackPhase > 0){
-    const spec = WEAPONS[f.weapon];
-    if(!spec.ranged && !spec.throws){
-      const t = f.attackPhase / spec.swing;
-      // Trail is strongest during the sweet-spot of the swing
-      const alpha = Math.sin(t * Math.PI) * 0.55;
-      if(alpha > 0.05){
-        const cx = s.torso.cx + f.facing * 10;
-        const cy = s.torso.cy - 4;
-        const r  = spec.reach * 0.6;
-        const ang0 = -1.6 + Math.max(0, t - 0.1) * 3.0;
-        const ang1 = -1.6 + Math.min(1, t + 0.1) * 3.0;
-        ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
-        ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.closePath();
+      ctx.fill();
+      // center
+      ctx.fillStyle = '#374151';
+      ctx.beginPath(); ctx.arc(0, 0, t.r*0.5, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#9ca3af';
+      ctx.beginPath(); ctx.arc(0, 0, t.r*0.2, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+      // blood drips
+      ctx.fillStyle = '#7f1d1d';
+      ctx.beginPath(); ctx.arc(t.x, t.y + t.r + 1, 2, 0, Math.PI*2); ctx.fill();
+    } else if (t.kind === 'spike') {
+      ctx.fillStyle = '#9ca3af';
+      for (let i = 0; i < 8; i++) {
+        const sx = t.x + i * (t.w/8);
         ctx.beginPath();
-        ctx.arc(cx, cy, r,
-          f.facing > 0 ? ang0 : Math.PI - ang1,
-          f.facing > 0 ? ang1 : Math.PI - ang0);
-        ctx.stroke();
+        ctx.moveTo(sx, t.y);
+        ctx.lineTo(sx + t.w/16, t.y - 14);
+        ctx.lineTo(sx + t.w/8, t.y);
+        ctx.closePath();
+        ctx.fill();
       }
+      ctx.fillStyle = '#4b5563';
+      ctx.fillRect(t.x, t.y, t.w, 3);
     }
   }
+}
 
-  // Weapon in hand
-  drawWeapon(s.armLoR.x, s.armLoR.y, f, s);
-
-  // Overhead HP bar — only for enemies (the player already has a
-  // bar in the HUD).
-  if(f.isAI){
-    const barW = 44, barH = 5;
-    const barX = s.head.x - barW / 2;
-    const barY = s.head.y - 22;
-    const pct = f.hp / f.maxHp;
-    ctx.fillStyle = 'rgba(0,0,0,.6)';
-    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
-    ctx.fillStyle = pct > 0.5 ? '#22c55e' : pct > 0.2 ? '#f59e0b' : '#ef4444';
-    ctx.fillRect(barX, barY, barW * pct, barH);
-    // Tiny name tag so players can tell bots apart in 1v1v1
-    ctx.font = '600 10px system-ui';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = col.line;
-    ctx.fillText(f.name, s.head.x, barY - 3);
+function drawPickups() {
+  for (const p of S.pickups) {
+    const bob = Math.sin(p.bobT * 4) * 3;
+    // glow
+    ctx.fillStyle = 'rgba(251,191,36,.18)';
+    ctx.beginPath(); ctx.arc(p.x, p.y + bob, 18, 0, Math.PI*2); ctx.fill();
+    // weapon icon
+    drawWeaponIcon(p.x, p.y + bob, p.type, 1);
+    // label
+    ctx.fillStyle = 'rgba(255,255,255,.65)';
+    ctx.font = 'bold 9px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(WEP_SPECS[p.type].name, p.x, p.y + bob - 16);
   }
 }
 
-function stroke(x1, y1, x2, y2, color, width){
-  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-}
-
-function drawWeapon(x, y, f, s){
-  const spec = WEAPONS[f.weapon];
-  if(f.weapon === 'fist') return;  // just a hand
+function drawWeaponIcon(x, y, type, dir) {
+  const s = WEP_SPECS[type];
   ctx.save();
   ctx.translate(x, y);
-  // Compute weapon angle: along the forearm direction
-  const ang = Math.atan2(s.armLoR.y - s.armUpR.y, s.armLoR.x - s.armUpR.x);
-  ctx.rotate(ang);
-  if(f.weapon === 'bat'){
-    ctx.fillStyle = spec.color;
-    ctx.fillRect(0, -4, 48, 8);
-    ctx.fillStyle = '#44403c'; ctx.fillRect(0, -3, 10, 6);
-  } else if(f.weapon === 'sword'){
-    ctx.fillStyle = spec.color;
+  ctx.scale(dir, 1);
+  if (type === 'pistol') {
+    ctx.fillStyle = '#44403c';
+    ctx.fillRect(-6, -3, 14, 4);
+    ctx.fillRect(-4, 0, 5, 7);
+    ctx.fillStyle = s.color;
+    ctx.fillRect(6, -4, 3, 2);
+  } else if (type === 'saber') {
+    ctx.fillStyle = '#3f3f46';
+    ctx.fillRect(-9, -2, 7, 4);
+    ctx.fillStyle = s.color;
+    ctx.shadowColor = s.color; ctx.shadowBlur = 8;
+    ctx.fillRect(-2, -1.2, 18, 2.5);
+    ctx.shadowBlur = 0;
+  } else if (type === 'rocket') {
+    ctx.fillStyle = '#44403c';
+    ctx.fillRect(-10, -3, 20, 6);
+    ctx.fillStyle = s.color;
+    ctx.beginPath(); ctx.moveTo(10, -3); ctx.lineTo(13, 0); ctx.lineTo(10, 3); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#1f2937'; ctx.fillRect(-10, -4, 3, 8);
+  } else if (type === 'snake') {
+    ctx.fillStyle = '#44403c';
+    ctx.fillRect(-7, -3, 12, 5);
+    ctx.fillStyle = s.color;
     ctx.beginPath();
-    ctx.moveTo(0, -2); ctx.lineTo(42, -3); ctx.lineTo(46, 0); ctx.lineTo(42, 3); ctx.lineTo(0, 2); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1; ctx.stroke();
-    ctx.fillStyle = '#78350f'; ctx.fillRect(-10, -3, 7, 6);
-    ctx.fillStyle = '#854d0e'; ctx.fillRect(-14, -4, 4, 8);
-  } else if(f.weapon === 'pistol'){
-    ctx.fillStyle = spec.color;
-    ctx.fillRect(0, -4, 22, 8);
-    ctx.fillRect(-2, 2, 8, 10);
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(20, -3, 4, 3);
-  } else if(f.weapon === 'grenade'){
-    ctx.fillStyle = spec.color;
-    ctx.beginPath(); ctx.arc(8, 0, 7, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(7, -11, 3, 5);
+    ctx.moveTo(5, 0);
+    for (let i = 0; i < 4; i++) {
+      ctx.lineTo(5 + i*3, Math.sin(i)*2);
+    }
+    ctx.lineWidth = 2; ctx.strokeStyle = s.color; ctx.stroke();
+    ctx.fillRect(-7, 2, 4, 3);
   }
   ctx.restore();
 }
 
-// ─── Ragdoll (KO) — simple particle chain with gravity ───
-function createRagdoll(f){
-  const s = buildSkeleton(f);
-  const parts = {};
-  for(const k of ['head','armUpL','armLoL','armUpR','armLoR','legUpL','legLoL','legUpR','legLoR']){
-    const p = s[k];
-    parts[k] = { x: p.x, y: p.y, vx: (Math.random() - .5) * 6, vy: -3 - Math.random() * 3 };
-  }
-  parts.torsoTop = { x: s.torso.topX, y: s.torso.topY, vx: (Math.random() - .5) * 2, vy: -4 };
-  parts.torsoBot = { x: s.torso.botX, y: s.torso.botY, vx: (Math.random() - .5) * 2, vy: -2 };
-  return { parts, color: f.color, limbW: 5, settled: false };
-}
-function updateRagdoll(rag){
-  const g = GROUND_Y + 10;
-  for(const k in rag.parts){
-    const p = rag.parts[k];
-    p.vy += 0.5; p.x += p.vx; p.y += p.vy;
-    if(p.y > g){ p.y = g; p.vy *= -0.3; p.vx *= 0.7; }
-    if(Math.abs(p.vx) < 0.05 && p.y === g) p.vx = 0;
-  }
-}
-function drawRagdoll(f){
-  const r = f.rag, p = r.parts, c = r.color, w = r.limbW;
-  ctx.fillStyle = 'rgba(0,0,0,.35)';
-  ctx.beginPath(); ctx.ellipse(p.torsoBot.x, GROUND_Y + 10, 22, 4, 0, 0, Math.PI*2); ctx.fill();
-  // Limbs
-  stroke(p.torsoBot.x - 4, p.torsoBot.y, p.legUpL.x, p.legUpL.y, c.line, w);
-  stroke(p.legUpL.x, p.legUpL.y, p.legLoL.x, p.legLoL.y, c.line, w);
-  stroke(p.torsoBot.x + 4, p.torsoBot.y, p.legUpR.x, p.legUpR.y, c.line, w);
-  stroke(p.legUpR.x, p.legUpR.y, p.legLoR.x, p.legLoR.y, c.line, w);
-  stroke(p.torsoTop.x, p.torsoTop.y, p.torsoBot.x, p.torsoBot.y, c.line, w + 2);
-  stroke(p.torsoTop.x - 8, p.torsoTop.y + 4, p.armUpL.x, p.armUpL.y, c.line, w);
-  stroke(p.armUpL.x, p.armUpL.y, p.armLoL.x, p.armLoL.y, c.line, w);
-  stroke(p.torsoTop.x + 8, p.torsoTop.y + 4, p.armUpR.x, p.armUpR.y, c.line, w);
-  stroke(p.armUpR.x, p.armUpR.y, p.armLoR.x, p.armLoR.y, c.line, w);
-  ctx.fillStyle = c.skin;
-  ctx.beginPath(); ctx.arc(p.head.x, p.head.y, 11, 0, Math.PI*2); ctx.fill();
-  ctx.strokeStyle = c.line; ctx.lineWidth = 2.5; ctx.stroke();
-  // X eyes
-  ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2;
-  const hx = p.head.x, hy = p.head.y;
-  ctx.beginPath();
-  ctx.moveTo(hx - 5, hy - 3); ctx.lineTo(hx - 1, hy + 1);
-  ctx.moveTo(hx - 1, hy - 3); ctx.lineTo(hx - 5, hy + 1);
-  ctx.moveTo(hx + 1, hy - 3); ctx.lineTo(hx + 5, hy + 1);
-  ctx.moveTo(hx + 5, hy - 3); ctx.lineTo(hx + 1, hy + 1);
-  ctx.stroke();
-}
-
-// ─── Utility ──────────────────────────────────────────────
-function spawnParticles(x, y, color, n){
-  for(let i = 0; i < n; i++){
-    const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 3;
-    particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1, life: 24 + Math.random() * 10, color });
+function drawCrates() {
+  for (const c of S.crates) {
+    const swingAng = Math.sin(c.swing) * 0.15;
+    // parachute line
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(c.x - 10 + Math.sin(c.swing)*4, c.y - 30);
+    ctx.lineTo(c.x - 6, c.y - 10);
+    ctx.moveTo(c.x + 10 + Math.sin(c.swing)*4, c.y - 30);
+    ctx.lineTo(c.x + 6, c.y - 10);
+    ctx.stroke();
+    // parachute canopy
+    ctx.fillStyle = '#f0abfc';
+    ctx.beginPath();
+    ctx.ellipse(c.x + Math.sin(c.swing)*4, c.y - 38, 22, 11, 0, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#c084fc';
+    ctx.beginPath();
+    ctx.ellipse(c.x + Math.sin(c.swing)*4, c.y - 38, 22, 11, 0, Math.PI, 0);
+    ctx.strokeStyle = '#7e22ce'; ctx.lineWidth = 1; ctx.stroke();
+    // crate
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(swingAng);
+    ctx.fillStyle = '#92400e';
+    ctx.fillRect(-10, -8, 20, 16);
+    ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1;
+    ctx.strokeRect(-10, -8, 20, 16);
+    ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-10, 0); ctx.lineTo(10, 0);
+    ctx.moveTo(0, -8); ctx.lineTo(0, 8);
+    ctx.stroke();
+    ctx.restore();
   }
 }
 
-// ─── HUD ──────────────────────────────────────────────────
-function updateHUD(){
-  // Only the player's bar lives in the DOM HUD; enemies get their
-  // own overhead bars drawn on the canvas (see drawFighter).
-  const p = fighters[0];
-  if(!p) return;
-  document.getElementById('n1').textContent = p.name;
-  document.getElementById('w1').textContent =
-    WEAPONS[p.weapon].icon + ' ' + WEAPONS[p.weapon].label.toUpperCase();
-  const pct = (p.hp / p.maxHp) * 100;
-  const bar = document.getElementById('b1');
-  bar.style.width = pct + '%';
-  bar.className = 'bar ' + (pct > 50 ? 'ok' : pct > 20 ? 'mid' : 'low');
-  document.getElementById('hp1').textContent = p.hp + ' / ' + p.maxHp;
-}
+function drawFighters() {
+  for (const f of S.fighters) {
+    const ps = f.nodes;
+    // shadow under
+    const groundY = findGroundBelow(ps[0].x, ps[0].y);
+    if (groundY !== null) {
+      ctx.fillStyle = 'rgba(0,0,0,.35)';
+      ctx.beginPath();
+      ctx.ellipse(ps[0].x, groundY - 1, 14, 3, 0, 0, Math.PI*2);
+      ctx.fill();
+    }
 
-// ─── Menu / weapon select ─────────────────────────────────
-function renderWeaponButtons(){
-  const container = document.getElementById('weps');
-  container.innerHTML = '';
-  // Fist stays as a fallback (e.g. after a pistol runs out of ammo)
-  // but it isn't offered as a starting pick — users felt it was too
-  // weak to choose intentionally.
-  const pickable = Object.keys(WEAPONS).filter(k => k !== 'fist');
-  for(const kind of pickable){
-    const spec = WEAPONS[kind];
-    const b = document.createElement('button');
-    b.className = 'wepbtn';
-    b.dataset.kind = kind;
-    b.innerHTML = `<span class="ico">${spec.icon}</span>
-                   <span class="lbl">${spec.label}</span>
-                   <span class="dmg">${spec.base} dmg${spec.ranged ? ' · '+spec.ammo+' shots' : ''}</span>`;
-    b.addEventListener('click', () => {
-      document.querySelectorAll('.wepbtn').forEach(x => x.classList.remove('active'));
-      b.classList.add('active');
-      playerWeapon = kind;
-      const startBtn = document.getElementById('startBtn');
-      startBtn.disabled = false;
-      startBtn.textContent = 'Fight';
-    });
-    container.appendChild(b);
+    // spawn invincibility flicker
+    if (f.alive && f.invuln > 0 && Math.floor(performance.now()/80) % 2 === 0) continue;
+    const col = f.alive ? f.color : withAlpha(f.color, .6);
+    const colShade = f.colorShade;
+
+    // limbs (lines)
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    for (const [a,b] of f.sticks) {
+      ctx.beginPath();
+      ctx.moveTo(ps[a].x, ps[a].y);
+      ctx.lineTo(ps[b].x, ps[b].y);
+      ctx.stroke();
+    }
+
+    // body center bulk
+    ctx.fillStyle = colShade;
+    ctx.beginPath();
+    const chest = ps[1], pel = ps[0];
+    const cx = (chest.x + pel.x)/2, cy = (chest.y + pel.y)/2;
+    const bodyAng = Math.atan2(chest.y - pel.y, chest.x - pel.x);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(bodyAng + Math.PI/2);
+    ctx.fillRect(-7, -14, 14, 28);
+    ctx.restore();
+
+    // head
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(ps[2].x, ps[2].y, 13, 0, Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle = colShade; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(ps[2].x, ps[2].y, 13, 0, Math.PI*2);
+    ctx.stroke();
+    // face: eyes
+    if (f.alive) {
+      ctx.fillStyle = '#fff';
+      const eyeOffX = f.facing * 4;
+      ctx.beginPath(); ctx.arc(ps[2].x + eyeOffX - 2, ps[2].y - 1, 2, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ps[2].x + eyeOffX + 3, ps[2].y - 1, 2, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#0a0a0a';
+      ctx.beginPath(); ctx.arc(ps[2].x + eyeOffX - 2, ps[2].y - 1, 1, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ps[2].x + eyeOffX + 3, ps[2].y - 1, 1, 0, Math.PI*2); ctx.fill();
+    } else {
+      // X eyes
+      ctx.strokeStyle = '#0a0a0a';
+      ctx.lineWidth = 2;
+      for (const ox of [-3, 3]) {
+        ctx.beginPath();
+        ctx.moveTo(ps[2].x + ox - 2, ps[2].y - 3); ctx.lineTo(ps[2].x + ox + 2, ps[2].y + 1);
+        ctx.moveTo(ps[2].x + ox + 2, ps[2].y - 3); ctx.lineTo(ps[2].x + ox - 2, ps[2].y + 1);
+        ctx.stroke();
+      }
+    }
+
+    // weapon
+    if (f.weapon) {
+      const hand = fighterHand(f);
+      drawWeaponIcon(hand.x + f.facing*8, hand.y, f.weapon.type, f.facing);
+    }
+
+    // player tag above head
+    if (f.alive) {
+      ctx.fillStyle = col;
+      ctx.font = 'bold 10px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(f.name, ps[2].x, ps[2].y - 22);
+      // triangle marker
+      ctx.beginPath();
+      ctx.moveTo(ps[2].x - 4, ps[2].y - 18);
+      ctx.lineTo(ps[2].x + 4, ps[2].y - 18);
+      ctx.lineTo(ps[2].x, ps[2].y - 14);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
 }
 
-document.querySelectorAll('.modebtn').forEach(b => {
-  b.addEventListener('click', () => {
-    document.querySelectorAll('.modebtn').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
-    mode = b.dataset.mode;
-  });
-});
-
-function startMatch(){
-  document.getElementById('menu').classList.add('hidden');
-  document.getElementById('winOv').classList.add('hidden');
-  // 1v1v1 needs a flat arena so three fighters aren't spawned in a pit.
-  // Pit maps (slab-based) are restricted to 1v1.
-  const pool = mode === '1v1v1' ? MAPS.filter(m => !m.slabs) : MAPS;
-  currentMap = pool[Math.floor(Math.random() * pool.length)];
-  fighters = []; projectiles = []; particles = [];
-  if(mode === '1v1'){
-    fighters.push(createFighter(180, 0, false, playerWeapon));   // safe on both slab layouts
-    fighters.push(createFighter(780, 1, true, randomAIWeapon()));
-  } else {
-    fighters.push(createFighter(160, 0, false, playerWeapon));
-    fighters.push(createFighter(480, 1, true, randomAIWeapon()));
-    fighters.push(createFighter(800, 2, true, randomAIWeapon()));
+function findGroundBelow(x, y) {
+  let best = null;
+  for (const p of S.platforms) {
+    if (x < p.x || x > p.x + p.w) continue;
+    if (p.y >= y - 2) {
+      if (best === null || p.y < best) best = p.y;
+    }
   }
-  gameState = 'fight';
-}
-function randomAIWeapon(){
-  // Match the player's picker — Fist is a fallback (pistol-out-of-ammo)
-  // but not something the AI should start the match holding.
-  const keys = Object.keys(WEAPONS).filter(k => k !== 'fist');
-  return keys[Math.floor(Math.random() * keys.length)];
+  return best;
 }
 
-document.getElementById('startBtn').addEventListener('click', () => {
-  if(!playerWeapon) return;
-  startMatch();
-});
-document.getElementById('rematchBtn').addEventListener('click', () => {
-  document.getElementById('winOv').classList.add('hidden');
-  document.getElementById('menu').classList.remove('hidden');
-  gameState = 'menu';
-});
+function withAlpha(hex, a) {
+  const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
 
-function showWinScreen(winner){
-  const ov = document.getElementById('winOv');
-  const txt = document.getElementById('winText');
-  const sub = document.getElementById('winSub');
-  if(!winner){ txt.textContent = 'DRAW'; txt.className = 'winbanner draw'; sub.textContent = 'Nobody made it.'; }
-  else {
-    const isPlayer = winner === fighters[0];
-    txt.textContent = isPlayer ? 'VICTORY' : 'KO';
-    txt.className = 'winbanner p' + (winner.id + 1);
-    sub.textContent = isPlayer ? 'You crushed them.' : winner.name + ' wins.';
+function drawProjectiles() {
+  for (const pr of S.projectiles) {
+    if (pr.kind === 'bullet') {
+      ctx.fillStyle = pr.color;
+      ctx.shadowColor = pr.color; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.r, 0, Math.PI*2); ctx.fill();
+      ctx.shadowBlur = 0;
+    } else if (pr.kind === 'rocket') {
+      // trail
+      for (let i = 0; i < pr.trail.length; i++) {
+        const t = pr.trail[i];
+        const a = i / pr.trail.length;
+        ctx.fillStyle = `rgba(249,115,22,${a*0.6})`;
+        ctx.beginPath(); ctx.arc(t.x, t.y, 4 - a*2, 0, Math.PI*2); ctx.fill();
+      }
+      ctx.save();
+      ctx.translate(pr.x, pr.y);
+      ctx.rotate(Math.atan2(pr.vy, pr.vx));
+      ctx.fillStyle = '#44403c'; ctx.fillRect(-7, -2.5, 10, 5);
+      ctx.fillStyle = pr.color; ctx.beginPath();
+      ctx.moveTo(3, -2.5); ctx.lineTo(6, 0); ctx.lineTo(3, 2.5); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    } else if (pr.kind === 'snakebullet') {
+      ctx.fillStyle = pr.color;
+      ctx.shadowColor = pr.color; ctx.shadowBlur = 10;
+      ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.r, 0, Math.PI*2); ctx.fill();
+      ctx.shadowBlur = 0;
+    } else if (pr.kind === 'thrown') {
+      ctx.save();
+      ctx.translate(pr.x, pr.y);
+      ctx.rotate(pr.spin);
+      drawWeaponIcon(0, 0, pr.type, 1);
+      ctx.restore();
+    }
   }
-  ov.classList.remove('hidden');
 }
 
-// ─── Main loop ────────────────────────────────────────────
-function loop(){
-  frame++;
-  update();
-  draw();
+function drawEffects() {
+  for (const e of S.effects) {
+    const a = e.life / e.lifeMax;
+    if (e.kind === 'boom') {
+      ctx.fillStyle = `rgba(249,115,22,${a*0.6})`;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = `rgba(254,243,199,${a})`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI*2); ctx.stroke();
+    } else if (e.kind === 'slash') {
+      ctx.strokeStyle = `rgba(6,182,212,${a})`;
+      ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.shadowColor = '#06b6d4'; ctx.shadowBlur = 15;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, 36, e.dir > 0 ? -0.9 : Math.PI + 0.9, e.dir > 0 ? 0.9 : Math.PI - 0.9);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+  }
+}
+
+function drawBlood() {
+  for (const b of S.blood) {
+    ctx.fillStyle = b.color;
+    ctx.globalAlpha = Math.min(1, b.life);
+    ctx.beginPath(); ctx.arc(b.x, b.y, 2, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ===== MAIN LOOP =====
+let lastT = 0;
+function loop(t) {
+  const dt = Math.min(0.033, (t - lastT) / 1000) * (S.slowmo > 0 ? 0.35 : 1);
+  S.slowmo = Math.max(0, S.slowmo - 1/60);
+  lastT = t;
+
+  if (S.running && !S.paused) {
+    if (S.mode === 'playing' || S.mode === 'roundOver') {
+      updateCrates(dt);
+      updatePickups(dt);
+      updateFighters(dt);
+      updateProjectiles(dt);
+      updateTraps(dt);
+      updateEffects(dt);
+      if (S.mode === 'playing') {
+        S.roundTime += dt;
+        S.crateTimer -= dt;
+        if (S.crateTimer <= 0) {
+          spawnCrate();
+          S.crateTimer = 6.5 + Math.random() * 3;
+        }
+      }
+      if (S.mode === 'roundOver' && performance.now() >= S.nextRoundAt) {
+        if (S.scores.some(s => s >= 3)) {
+          // match over already shown
+        } else {
+          startNextRound();
+        }
+      }
+    }
+    render();
+    renderHud();
+  }
   requestAnimationFrame(loop);
 }
-renderWeaponButtons();
-loop();
+requestAnimationFrame(loop);
+
+// ===== INIT =====
+function initRound() {
+  S.fighters = [];
+  S.pickups = [];
+  S.crates = [];
+  S.projectiles = [];
+  S.effects = [];
+  S.blood = [];
+  S.roundTime = 0;
+  S.crateTimer = 3.5;
+  S.mode = 'playing';
+  genStage();
+  // spawn fighters on different SAFE platforms, well-separated
+  const safe = S.platforms.filter(p => p.w >= 100 && !p.hasTrap);
+  const shuffled = safe.slice().sort(() => Math.random() - 0.5);
+  for (let i = 0; i < S.totalFighters; i++) {
+    const p = shuffled[i % shuffled.length];
+    // if two fighters share a platform, offset to opposite ends
+    const sharers = S.fighters.filter(fx => Math.abs(fighterPelvis(fx).x - (p.x + p.w/2)) < p.w/2 + 4 && Math.abs(fighterPelvis(fx).y - (p.y - 30)) < 20);
+    let x;
+    if (sharers.length === 0) {
+      x = p.x + p.w/2;
+    } else {
+      x = sharers.length === 1 ? (p.x + 25) : (p.x + p.w - 25);
+    }
+    const y = p.y - 30;
+    const isHuman = i < S.humanCount;
+    const p2 = i === 1 && S.humanCount >= 2;
+    S.fighters.push(makeFighter(x, y, i, isHuman, p2));
+  }
+  // first crate right away so there's always a weapon
+  setTimeout(() => spawnCrate(), 400);
+}
+
+function startMatch() {
+  S.scores = [0,0,0,0];
+  S.round = 1;
+  S.running = true;
+  S.paused = false;
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('roundOver').classList.add('hidden');
+  document.getElementById('matchOver').classList.add('hidden');
+  initRound();
+  audio(); // unlock
+}
+
+function togglePause() {
+  S.paused = !S.paused;
+  document.getElementById('pause').classList.toggle('hidden', !S.paused);
+}
+
+function quitToMenu() {
+  S.running = false;
+  S.paused = false;
+  S.mode = 'menu';
+  document.getElementById('pause').classList.add('hidden');
+  document.getElementById('roundOver').classList.add('hidden');
+  document.getElementById('matchOver').classList.add('hidden');
+  document.getElementById('menu').classList.remove('hidden');
+}
+
+// ===== UI WIRING =====
+document.getElementById('startBtn').addEventListener('click', startMatch);
+document.getElementById('resumeBtn').addEventListener('click', togglePause);
+document.getElementById('quitBtn').addEventListener('click', quitToMenu);
+document.getElementById('rematchBtn').addEventListener('click', startMatch);
+document.getElementById('menuBtn').addEventListener('click', quitToMenu);
+
+function wirePills(groupId, onPick) {
+  const grp = document.getElementById(groupId);
+  grp.querySelectorAll('.pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      grp.querySelectorAll('.pill').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+      onPick(parseInt(btn.dataset.v));
+    });
+  });
+}
+wirePills('pickTotal', v => { S.totalFighters = v; });
+wirePills('pickHumans', v => { S.humanCount = v; });
+
+// click-anywhere to unlock audio
+document.body.addEventListener('pointerdown', () => audio(), { once: true });
 </script>
 </body>
 </html>
