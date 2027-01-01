@@ -50,7 +50,7 @@ export const CATEGORIES: { id: GameTag | "all" | "new"; label: string; emoji: st
 /** Game ids added in the last couple of releases — surfaced in the "New" tab. */
 export const NEW_IDS = new Set<string>([
   "arcade-brawl", "feeding-frenzy", "hangman", "minesweeper",
-  "liars-tavern", "potato-bros", "abyssal-fronts",
+  "liars-tavern", "potato-bros", "abyssal-fronts", "pool", "tower-building",
 ]);
 
 /** The nine canonical classics everybody recognizes — these outrank
@@ -288,6 +288,26 @@ export const GAMES: Game[] = [
     longDescription: "Swim, eat smaller fish, grow through four size tiers, and try not to get eaten yourself. The sea gets busier as you grow: snapping clams, drifting mines, spiky pufferfish, and submarines all want a piece of you. A chill arcade loop you can dip into for ninety seconds or chase a high score on for ten minutes.",
     tags: ["arcade", "action"],
   },
+  {
+    id: "pool",
+    title: "8-Ball Pool",
+    emoji: "🎱",
+    description: "Classic 8-ball. Play the computer or a friend on the same screen.",
+    color: "from-green-700 to-emerald-950",
+    controls: "Mouse to aim · W / S power · Click to shoot · Esc menu",
+    longDescription: "Classic 8-ball pool against the computer or a friend on the same screen. Aim with the mouse, set your power with W and S, and click to shoot. Best played with a mouse and keyboard. Based on Classic Pool Game by Chen Shmilovich (henshmi), MIT License, with the computer player made less accurate. Music: \"Bossa Antigua\" by Kevin MacLeod, CC BY 3.0.",
+    tags: ["arcade", "multiplayer"],
+  },
+  {
+    id: "tower-building",
+    title: "Tower Building",
+    emoji: "🏗️",
+    description: "Drop swinging blocks and stack the tallest tower.",
+    color: "from-red-500 to-orange-600",
+    controls: "Click or tap to drop a block",
+    longDescription: "Time each drop as the block swings and stack your tower as high as you can. Miss three times and the run is over. Tower Building Game by iamkun (MIT License), embedded from the author's page: https://github.com/iamkun/tower_game",
+    tags: ["arcade", "casual"],
+  },
 ];
 
 /** Map each game id to the static HTML file that actually runs the game.
@@ -317,6 +337,8 @@ const EMBED_MAP: Record<string, string> = {
   "hangman": "/games/hangman.html",
   "minesweeper": "/games/minesweeper.html",
   "feeding-frenzy": "/games/feeding-frenzy.html",
+  "pool": "/games/pool/index.html",
+  "tower-building": "https://iamkun.github.io/tower_game/",
 };
 
 /** Public-facing, SEO-indexable URL for a game. */
